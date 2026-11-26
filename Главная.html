@@ -739,7 +739,7 @@ function noticeHtml(n){
     shell(names[page],"Рабочий раздел «Школы решений».",`<div class="card"><h3>${names[page]}</h3><p class="muted">Содержимое раздела подключается поэтапно.</p></div>`);
   }
   function guestPageAllowed(page){return ["home","transport","schedule","vseobuch","education","journal","ovz","olymp","gia"].includes(page);}
-  function guestAllowed(page,title){if(!isGuest())return true;const allow={vseobuch:["Прием и перевод","Семейное образование"],education:["Сроки каникул"],journal:["Для родителей"],ovz:[],olymp:["__ALL__"],gia:["Расписание","Нормативные документы"]};if(page==="olymp")return true;if(title==="Нормативные документы")return true;return (allow[page]||[]).includes(title);}
+  function guestAllowed(page,title){if(!isGuest())return true;const allow={vseobuch:["Прием и перевод","Семейное образование"],education:["Сроки каникул","Дистант"],journal:["Для родителей"],ovz:[],olymp:["__ALL__"],gia:["Расписание","Нормативные документы"]};if(page==="olymp")return true;if(title==="Нормативные документы")return true;return (allow[page]||[]).includes(title);}
   function docKey(page,title){return `${page}::${title}`;}
   function userCanSeeDoc(doc){
     if(!doc||!state.currentUser)return false;
