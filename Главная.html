@@ -24,7 +24,21 @@
     olymp:"https://disk.yandex.ru/client/disk/SHKOLKA/Олимпиады",
     visitAnalysis:"https://disk.yandex.ru/client/disk/SHKOLKA/Посещение%20уроков"
   };
-  const supabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  async function fetchWithNetworkRetry(input,init={}) {
+    const method=String(init.method||"GET").toUpperCase();
+    const attempts=["GET","HEAD","OPTIONS"].includes(method)?3:1;
+    for(let attempt=0;;attempt++){
+      try{return await fetch(input,init);}
+      catch(error){
+        if(attempt+1>=attempts)throw error;
+        await new Promise(resolve=>setTimeout(resolve,350*(attempt+1)));
+      }
+    }
+  }
+  const supabase = window.supabase?.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true},
+    global:{fetch:fetchWithNetworkRetry}
+  });
   const USERS = {guest:{login:"guest",password:"",name:"Гость",role:"Родитель / обучающийся",roleKey:"guest"}};
 
 
@@ -1265,7 +1279,14 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
     if(!supabase)return {error:"Не удалось загрузить Supabase."};
     const email=await resolveLoginEmail(login);
     if(!email)return {error:"Введите логин."};
-    const {data,error}=await supabase.auth.signInWithPassword({email,password});
+    let signInResult;
+    try{signInResult=await supabase.auth.signInWithPassword({email,password});}
+    catch(networkError){
+      if(!/failed to fetch|networkerror|load failed/i.test(String(networkError?.message||networkError)))throw networkError;
+      await new Promise(resolve=>setTimeout(resolve,700));
+      signInResult=await supabase.auth.signInWithPassword({email,password});
+    }
+    const {data,error}=signInResult;
     if(error){
       if(error.message?.toLowerCase().includes("invalid login credentials"))return {error:"Неверный логин или пароль. Для администратора используйте логин admin и пароль, установленный в Supabase."};
       return {error:error.message};
