@@ -930,8 +930,16 @@ window.whoRead=window.whoRead || function(){};
    =============================================================== */
 
 /* ---------- Subject normalization / preservation ---------- */
+function normalizeScheduleCellText(v){
+  return String(v??'').normalize('NFKC').replace(/[\u200B-\u200D\uFEFF\u00AD]/g,'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();
+}
+function looksLikeScheduleTeacher(v){
+  const s=normalizeScheduleCellText(v);
+  if(!s)return false;
+  return looksLikeTeacherName(s) || /^[А-ЯЁ][а-яё-]{2,}\s+[А-ЯЁ]\.\s*[А-ЯЁ]\.?$/iu.test(s);
+}
 function normalizeScheduleSubject(v){
-  const s=String(v??'').replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();
+  const s=normalizeScheduleCellText(v);
   const n=s.toLocaleLowerCase('ru-RU');
   if(n==='россия мг' || n.includes('россия мг')) return 'Россия МГ';
   if(n==='ров') return 'РОВ';
@@ -1007,18 +1015,18 @@ parseScheduleWorkbook=function(wb,fileName,selectedShift){
             const value=normalizeScheduleSubject(rows[r]?.[cls.subCol]);
             if(!value)continue;
             if(looksLikeLessonNumber(value) || /^(?:[12](?:-я|-й)?\s*смена|смена\s*[12])$/iu.test(value))continue;
-            const teacherLike=looksLikeTeacherName(value);
+            const teacherLike=looksLikeScheduleTeacher(value);
             const room=cellVal(rows[r]?.[cls.roomCol]) || cellVal(rows[r+1]?.[cls.roomCol]);
             if(teacherLike)continue;
             // Skip obvious room-only cells accidentally placed in subject column.
             if(/^\d{1,4}(?:[.,]\d+)?$/.test(value))continue;
             let teacher='';
             for(let t=r+1;t<stop;t++){
-              const candidate=cellVal(rows[t]?.[cls.subCol]);
+              const candidate=normalizeScheduleCellText(rows[t]?.[cls.subCol]);
               if(!candidate)continue;
-              if(looksLikeTeacherName(candidate)){teacher=candidate;break;}
+              if(looksLikeScheduleTeacher(candidate)){teacher=candidate;break;}
               // A different non-teacher text means we reached another subject.
-              if(t>r+1 && !looksLikeTeacherName(candidate))break;
+              if(t>r+1)break;
             }
             cells.push({date:dateIso||'',shift:Number(selectedShift),lesson,className:cls.className,subject:value,teacher,room,group:group++});
           }
