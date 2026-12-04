@@ -83,7 +83,7 @@ function parseScheduleWorkbook(wb,fileName,selectedShift){
           const extraSubject=cellVal(a[k]?.[c.subCol]);
           const extraTeacher=cellVal(a[k+1]?.[c.subCol]);
           if(extraSubject && !looksLikeTeacherName(extraSubject) && extraTeacher && looksLikeTeacherName(extraTeacher)){
-            const extraRoom=cellVal(a[k]?.[c.roomCol])||cellVal(a[k+1]?.[c.roomCol]);
+            const extraRoom=cellVal(a[k]?.[c.roomCol])||cellVal(a[k+1]?.[c.roomCol])||cellVal(a[r+1]?.[c.roomCol]);
             entries.push({id:`${dateIso}_${shift}_${c.className}_${lesson}_${c.subCol}_g${group}`,date:dateIso,shift,lesson,className:c.className,subject:extraSubject,room:extraRoom,teacher:extraTeacher,group});
             group++;
             k+=2;
