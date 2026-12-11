@@ -1104,4 +1104,203 @@ window.App.pageRenderers["reports"] = function(){
 };
 
 </script>
+
+<script type="text/plain" data-module>
+/* TERM2_CLASS_REPORTS */
+(function(){
+ const u=()=>window.App?.state?.currentUser||{};
+ const auth=()=>u().authUserId||u().auth_user_id||null;
+ const esc=v=>(window.escapeHtml||(x=>String(x??'')))(v);
+ const sort=(a,b)=>(window.classSort||((x,y)=>String(x).localeCompare(String(y),'ru')))(a,b);
+ const manager=()=>['admin','director','deputy'].some(x=>(u().roleKeys||[]).includes(x));
+ const year=async()=>{const y=await window.getCurrentAcademicYearId();if(y==null||y==='')throw new Error('Не удалось определить учебный год.');return Number(y);};
+ async function context(min,max){
+  const id=auth();if(!id)throw new Error('Не удалось определить учетную запись пользователя.');
+  const y=await year();
+  const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(id));
+  const ids=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
+  if(!ids.length)return {year:y,classes:[],user:u()};
+  const rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+ids.join(',')+')');
+  return {year:y,user:u(),classes:(rows||[]).map(x=>({id:Number(x.id),name:String(x.grade||'')+String(x.letter||''),count:Number(x.student_count)||0})).filter(x=>x.name).sort((a,b)=>sort(a.name,b.name))};
+ }
+ function n(id){const raw=String(document.getElementById(id)?.value??'').trim();if(!raw)return 0;const v=Number(raw);if(!Number.isInteger(v)||v<0)throw new Error('В числовых полях допускаются только целые неотрицательные числа.');return v;}
+ function set(id,v){const el=document.getElementById(id);if(el)el.value=v??'';}
+ function reportShell(title,subtitle,body){window.shell(title,subtitle,body);}
+ function reportNav(folder){
+  return '<div class="diag-actions"><button class="btn" onclick="'+(folder==='term2'?'openTerm2Folder()':'openTerm1Folder()')+'">Назад к папке '+(folder==='term2'?'2':'1')+' триместра</button><button class="btn" onclick="window.App.reports.render()">К списку отчетов</button></div>';
+ }
+ window.openTerm2Folder=function(){
+  const roles=u().roleKeys||[],canUpload=!roles.includes('guest')&&roles.some(x=>['admin','director','deputy','secretary'].includes(x));
+  if(window.App?.state)window.App.state.currentPage='reports';
+  const body='<div class="term1-folder-grid">'+
+   '<section class="term1-folder-card term1-folder-docs"><div class="term1-folder-icon">📁</div><div class="term1-folder-content"><h3>Документы</h3><p>'+(canUpload?'Загрузка и просмотр документов за 2 триместр.':'Просмотр документов за 2 триместр.')+'</p><button class="btn" onclick="openDocs(\\'reports\\',\\'Отчеты за 2 триместр\\')">Открыть документы</button></div></section>'+
+   '<section class="term1-folder-card term1-folder-summary"><div class="term1-folder-icon">📈</div><div class="term1-folder-content"><h3>Итоги 1 полугодия (10–11 кл)</h3><p>Отчет классного руководителя 10–11 классов.</p><button class="btn" onclick="openTerm2Halfyear()">Открыть форму</button></div></section>'+
+   '<section class="term1-folder-card term1-folder-quality"><div class="term1-folder-icon">📋</div><div class="term1-folder-content"><h3>Предварительный опрос Экодолье/Приуралье (1–8)</h3><p>Предварительный выбор территории проживания.</p><button class="btn" onclick="openTerm2Survey()">Открыть форму</button></div></section>'+
+   '</div>';
+  reportShell('Отчеты за 2 триместр','Папка отчетов',body);
+ };
+ window.openTerm2Halfyear=async function(){
+  if((u().roleKeys||[]).includes('guest'))return alert('Гостям заполнение отчета недоступно.');
+  try{
+   const ctx=await context(10,11);window.__term2Halfyear=ctx;
+   const opts=ctx.classes.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
+   const first=ctx.classes[0]||null;
+   const body=ctx.classes.length?
+    '<div class="card term1-form-card"><h3>Итоги 1 полугодия (10–11 кл)</h3>'+
+    '<div class="term1-top-row"><div class="term1-inline-field"><label for="t2hclass">Мой класс</label><select id="t2hclass" onchange="term2HalfyearClassChanged()">'+opts+'</select></div>'+
+    '<div class="term1-inline-field"><label for="t2hcount">Количество учеников</label><input id="t2hcount" type="number" readonly value="'+first.count+'"></div>'+
+    '<div class="term1-inline-field"><label>Классный руководитель</label><input readonly value="'+esc(ctx.user.name||'')+'"></div></div>'+
+    '<section class="term1-results-panel"><h4>Результаты успеваемости</h4>'+
+    '<div class="term1-result-row"><label for="t2hex">Отличники:</label><input class="term1-number" id="t2hex" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"></div>'+
+    '<div class="term1-result-row"><label for="t2hgood">Хорошисты всего:</label><input class="term1-number" id="t2hgood" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"><label for="t2hgood1" class="term1-secondary-label">в т.ч. с одной «4»</label><input class="term1-number" id="t2hgood1" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"></div>'+
+    '<div class="term1-result-row"><label for="t2hthree">Троечники всего:</label><input class="term1-number" id="t2hthree" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"><label for="t2hthree1" class="term1-secondary-label">в т.ч. с одной «3»</label><input class="term1-number" id="t2hthree1" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"></div>'+
+    '<div class="term1-result-row"><label for="t2hfail">Неуспевающие:</label><input class="term1-number" id="t2hfail" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"></div>'+
+    '<div class="term1-result-row"><label for="t2hna">Неаттестованные:</label><input class="term1-number" id="t2hna" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"></div></section>'+
+    '<div id="t2hcheck" class="muted"></div><div class="diag-actions"><button class="btn green" onclick="saveTerm2Halfyear()">Сохранить и отправить</button><button class="btn" onclick="editTerm2Halfyear()">Редактировать сохранённый отчет</button></div><div id="t2hmessage" class="muted"></div></div>'+
+    '<div class="card"><h3>Свод по классам</h3><div class="diag-actions"><button class="btn" onclick="viewTerm2Halfyear()">Просмотреть</button>'+(manager()?'<button class="btn" onclick="exportTerm2Halfyear()">Скачать Excel</button>':'')+'</div><div id="t2htable"></div></div>'
+    :'<div class="card"><p>Вам не назначено классное руководство в 10–11 классах текущего учебного года.</p></div>';
+   reportShell('Итоги 1 полугодия (10–11 кл)','Отчет классного руководителя',body+reportNav('term2'));
+  }catch(e){console.error(e);alert('Не удалось открыть отчет: '+(e.message||e));}
+ };
+ window.term2HalfyearClassChanged=function(){
+  const c=window.__term2Halfyear?.classes.find(x=>x.id===Number(document.getElementById('t2hclass')?.value));
+  set('t2hcount',c?.count||0);const check=document.getElementById('t2hcheck');if(check)check.textContent='';
+ };
+ window.recalcTerm2Halfyear=function(){
+  try{
+   const total=Number(document.getElementById('t2hcount')?.value)||0,ex=n('t2hex'),good=n('t2hgood'),one4=n('t2hgood1'),three=n('t2hthree'),one3=n('t2hthree1'),fail=n('t2hfail'),na=n('t2hna');
+   const sum=ex+good+three+fail+na,check=document.getElementById('t2hcheck');
+   if(check)check.textContent='Всего по категориям: '+sum+' из '+total+'. '+(sum===total?'Количество совпадает.':'Количество не совпадает.');
+   if(one4>good||one3>three)throw new Error('Подкатегория не может быть больше соответствующей категории.');
+   return {total,ex,good,one4,three,one3,fail,na,sum};
+  }catch(e){const check=document.getElementById('t2hcheck');if(check)check.textContent=e.message;return null;}
+ };
+ function halfyearPayload(){
+  const ctx=window.__term2Halfyear,id=Number(document.getElementById('t2hclass')?.value),cls=ctx?.classes.find(x=>x.id===id);
+  if(!cls||!auth())throw new Error('Не удалось определить класс или пользователя.');
+  const v=window.recalcTerm2Halfyear();if(!v)throw new Error('Проверьте заполнение числовых полей.');
+  if(v.sum!==v.total)throw new Error('Сумма отличников, хорошистов, троечников, неуспевающих и неаттестованных должна совпадать с количеством учеников класса.');
+  return {class_id:cls.id,academic_year_id:ctx.year,class_name:cls.name,teacher_user_id:auth(),teacher_name:String(ctx.user.name||''),student_count:cls.count,excellent_count:v.ex,good_count:v.good,good_one_four_count:v.one4,satisfactory_count:v.three,satisfactory_one_three_count:v.one3,failing_count:v.fail,not_assessed_count:v.na,updated_at:new Date().toISOString()};
+ }
+ window.saveTerm2Halfyear=async function(){
+  try{
+   const p=halfyearPayload(),old=await window.sbRest('term2_halfyear_summaries','select=id&class_id=eq.'+p.class_id+'&academic_year_id=eq.'+p.academic_year_id);
+   if(old?.length)await window.sbMutate('term2_halfyear_summaries','PATCH','id=eq.'+old[0].id,p);
+   else await window.sbMutate('term2_halfyear_summaries','POST','',p);
+   const m=document.getElementById('t2hmessage');if(m)m.textContent='Отчет сохранен.';alert('Итоги 1 полугодия сохранены.');await window.viewTerm2Halfyear();
+  }catch(e){console.error(e);alert('Не удалось сохранить отчет: '+(e.message||e));}
+ };
+ window.editTerm2Halfyear=async function(){
+  try{
+   const ctx=window.__term2Halfyear,id=Number(document.getElementById('t2hclass')?.value);if(!ctx||!id)throw new Error('Сначала выберите класс.');
+   const rows=await window.sbRest('term2_halfyear_summaries','select=*&class_id=eq.'+id+'&academic_year_id=eq.'+ctx.year);if(!rows?.length)return alert('Сохраненный отчет не найден.');
+   const r=rows[0];[['t2hex','excellent_count'],['t2hgood','good_count'],['t2hgood1','good_one_four_count'],['t2hthree','satisfactory_count'],['t2hthree1','satisfactory_one_three_count'],['t2hfail','failing_count'],['t2hna','not_assessed_count']].forEach(([a,b])=>set(a,r[b]));window.recalcTerm2Halfyear();
+  }catch(e){alert('Не удалось загрузить отчет: '+(e.message||e));}
+ };
+ function halfyearRows(){
+  const ctx=window.__term2Halfyear;
+  return window.sbRest('term2_halfyear_summaries','select=*&academic_year_id=eq.'+ctx.year);
+ }
+ window.viewTerm2Halfyear=async function(){
+  const box=document.getElementById('t2htable');if(!box)return;box.innerHTML='<p class="muted">Загрузка…</p>';
+  try{
+   const ctx=window.__term2Halfyear||await context(10,11),[classes,reports]=await Promise.all([
+    window.sbRest('classes','select=id,grade,letter,student_count&is_active=eq.true&academic_year_id=eq.'+ctx.year+'&grade=gte.10&grade=lte.11'),
+    window.sbRest('term2_halfyear_summaries','select=*&academic_year_id=eq.'+ctx.year)
+   ]);
+   const by=new Map((reports||[]).map(x=>[String(x.class_id),x]));
+   const rows=(classes||[]).map(c=>{const r=by.get(String(c.id))||{};return [String(c.grade||'')+String(c.letter||''),Number(c.student_count)||0,r.teacher_name||'',r.excellent_count??'',r.good_count??'',r.good_one_four_count??'',r.satisfactory_count??'',r.satisfactory_one_three_count??'',r.failing_count??'',r.not_assessed_count??''];}).sort((a,b)=>sort(a[0],b[0]));
+   const h=['Класс','Количество учеников','Классный руководитель','Отличники','Хорошисты всего','В т.ч. с одной «4»','Троечники всего','В т.ч. с одной «3»','Неуспевающие','Неаттестованные'];
+   box.innerHTML='<div class="table-wrap term1-summary-table-scroll"><table class="data-table"><thead><tr>'+h.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+  }catch(e){box.innerHTML='<div class="empty">Не удалось загрузить свод.</div>';alert(e.message||e);}
+ };
+ window.exportTerm2Halfyear=async function(){
+  if(!manager())return alert('Выгрузка доступна только директору, заместителям и администратору.');
+  try{
+   const ctx=window.__term2Halfyear||await context(10,11),[classes,reports]=await Promise.all([
+    window.sbRest('classes','select=id,grade,letter,student_count&is_active=eq.true&academic_year_id=eq.'+ctx.year+'&grade=gte.10&grade=lte.11'),
+    window.sbRest('term2_halfyear_summaries','select=*&academic_year_id=eq.'+ctx.year)
+   ]);
+   const by=new Map((reports||[]).map(x=>[String(x.class_id),x]));
+   const rows=(classes||[]).map(c=>{const r=by.get(String(c.id))||{};return [String(c.grade||'')+String(c.letter||''),Number(c.student_count)||0,r.teacher_name||'',r.excellent_count??'',r.good_count??'',r.good_one_four_count??'',r.satisfactory_count??'',r.satisfactory_one_three_count??'',r.failing_count??'',r.not_assessed_count??''];}).sort((a,b)=>sort(a[0],b[0]));
+   const h=['Класс','Количество учеников','Классный руководитель','Отличники','Хорошисты всего','В т.ч. с одной «4»','Троечники всего','В т.ч. с одной «3»','Неуспевающие','Неаттестованные'];
+   const ws=window.XLSX.utils.aoa_to_sheet([h,...rows]);ws['!cols']=h.map(()=>({wch:22}));const wb=window.XLSX.utils.book_new();window.XLSX.utils.book_append_sheet(wb,ws,'Итоги полугодия');window.XLSX.writeFile(wb,'Итоги_1_полугодия_10-11.xlsx');
+  }catch(e){alert('Не удалось скачать Excel: '+(e.message||e));}
+ };
+ window.openTerm2Survey=async function(){
+  if((u().roleKeys||[]).includes('guest'))return alert('Гостям заполнение отчета недоступно.');
+  try{
+   const ctx=await context(1,8);window.__term2Survey=ctx;
+   const opts=ctx.classes.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join(''),first=ctx.classes[0]||null;
+   const body=ctx.classes.length?
+    '<div class="card term1-form-card"><h3>Предварительный опрос Экодолье/Приуралье (1–8)</h3>'+
+    '<div class="term1-top-row"><div class="term1-inline-field"><label for="t2sclass">Мой класс</label><select id="t2sclass" onchange="term2SurveyClassChanged()">'+opts+'</select></div>'+
+    '<div class="term1-inline-field"><label for="t2scount">Количество учеников</label><input id="t2scount" readonly type="number" value="'+first.count+'"></div>'+
+    '<div class="term1-inline-field"><label>Классный руководитель</label><input readonly value="'+esc(ctx.user.name||'')+'"></div></div>'+
+    '<div class="term2-survey-counts">'+
+    '<label><span>Экодолье</span><input id="t2sek" type="number" min="0" step="1" value="0"></label>'+
+    '<label><span>Приуралье</span><input id="t2spr" type="number" min="0" step="1" value="0"></label>'+
+    '<label><span>Еще не определился</span><input id="t2sund" type="number" min="0" step="1" value="0"></label></div>'+
+    '<div class="term2-survey-names">'+
+    '<label><span>ФИО — Экодолье</span><textarea id="t2sekNames" rows="2" oninput="term2SurveyGrow(this)" placeholder="Вносите фамилии по одной в строке"></textarea></label>'+
+    '<label><span>ФИО — Приуралье</span><textarea id="t2sprNames" rows="2" oninput="term2SurveyGrow(this)" placeholder="Вносите фамилии по одной в строке"></textarea></label>'+
+    '<label><span>ФИО — еще не определились</span><textarea id="t2sundNames" rows="2" oninput="term2SurveyGrow(this)" placeholder="Вносите фамилии по одной в строке"></textarea></label></div>'+
+    '<div class="diag-actions"><button class="btn green" onclick="saveTerm2Survey()">Сохранить и отправить</button><button class="btn" onclick="editTerm2Survey()">Редактировать сохраненный отчет</button></div><div id="t2smessage" class="muted"></div></div>'+
+    (manager()?'<div class="card"><h3>Свод по классам</h3><div class="diag-actions"><button class="btn" onclick="viewTerm2Survey()">Просмотреть</button><button class="btn" onclick="exportTerm2Survey()">Скачать Excel</button></div><div id="t2stable"></div></div>':'')
+    :'<div class="card"><p>Вам не назначено классное руководство в 1–8 классах текущего учебного года.</p></div>';
+   reportShell('Предварительный опрос Экодолье/Приуралье (1–8)','Форма для классных руководителей 1–8 классов',body+reportNav('term2'));
+  }catch(e){console.error(e);alert('Не удалось открыть форму: '+(e.message||e));}
+ };
+ window.term2SurveyClassChanged=function(){
+  const c=window.__term2Survey?.classes.find(x=>x.id===Number(document.getElementById('t2sclass')?.value));set('t2scount',c?.count||0);
+ };
+ window.term2SurveyGrow=function(el){el.style.height='auto';el.style.height=Math.max(el.scrollHeight,48)+'px';};
+ function surveyPayload(){
+  const ctx=window.__term2Survey,id=Number(document.getElementById('t2sclass')?.value),cls=ctx?.classes.find(x=>x.id===id);
+  if(!cls||!auth())throw new Error('Не удалось определить класс или пользователя.');
+  return {class_id:cls.id,academic_year_id:ctx.year,class_name:cls.name,teacher_user_id:auth(),teacher_name:String(ctx.user.name||''),student_count:cls.count,ekodolye_count:n('t2sek'),ekodolye_names:document.getElementById('t2sekNames')?.value||'',priuralye_count:n('t2spr'),priuralye_names:document.getElementById('t2sprNames')?.value||'',undecided_count:n('t2sund'),undecided_names:document.getElementById('t2sundNames')?.value||'',updated_at:new Date().toISOString()};
+ }
+ window.saveTerm2Survey=async function(){
+  try{
+   const p=surveyPayload(),old=await window.sbRest('term2_preliminary_surveys','select=id&class_id=eq.'+p.class_id+'&academic_year_id=eq.'+p.academic_year_id);
+   if(old?.length)await window.sbMutate('term2_preliminary_surveys','PATCH','id=eq.'+old[0].id,p);else await window.sbMutate('term2_preliminary_surveys','POST','',p);
+   const m=document.getElementById('t2smessage');if(m)m.textContent='Отчет сохранен.';alert('Предварительный опрос сохранен.');
+  }catch(e){console.error(e);alert('Не удалось сохранить отчет: '+(e.message||e));}
+ };
+ window.editTerm2Survey=async function(){
+  try{
+   const ctx=window.__term2Survey,id=Number(document.getElementById('t2sclass')?.value);if(!ctx||!id)throw new Error('Сначала выберите класс.');
+   const rows=await window.sbRest('term2_preliminary_surveys','select=*&class_id=eq.'+id+'&academic_year_id=eq.'+ctx.year);if(!rows?.length)return alert('Сохраненный отчет не найден.');
+   const r=rows[0];[['t2sek','ekodolye_count'],['t2spr','priuralye_count'],['t2sund','undecided_count'],['t2sekNames','ekodolye_names'],['t2sprNames','priuralye_names'],['t2sundNames','undecided_names']].forEach(([a,b])=>set(a,r[b]));['t2sekNames','t2sprNames','t2sundNames'].forEach(id=>{const el=document.getElementById(id);if(el)window.term2SurveyGrow(el);});
+   const m=document.getElementById('t2smessage');if(m)m.textContent='Загружен ранее сохраненный отчет. После изменений нажмите «Сохранить и отправить».';
+  }catch(e){alert('Не удалось загрузить отчет: '+(e.message||e));}
+ };
+ async function surveyAllRows(){
+  const y=await year();
+  const [classes,reports]=await Promise.all([
+   window.sbRest('classes','select=id,grade,letter,student_count&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.1&grade=lte.8'),
+   window.sbRest('term2_preliminary_surveys','select=*&academic_year_id=eq.'+y)
+  ]);
+  const by=new Map((reports||[]).map(x=>[String(x.class_id),x]));
+  return (classes||[]).map(c=>{const r=by.get(String(c.id))||{};return {className:String(c.grade||'')+String(c.letter||''),count:Number(c.student_count)||0,ek:r.ekodolye_count??'',pr:r.priuralye_count??'',un:r.undecided_count??'',ekNames:r.ekodolye_names||'',prNames:r.priuralye_names||'',unNames:r.undecided_names||''};}).sort((a,b)=>sort(a.className,b.className));
+ }
+ function surveyHeaders(){return ['Класс','Кол-во чел','Экодолье — кол-во','Экодолье — ФИО','Приуралье — кол-во','Приуралье — ФИО','Не определились — кол-во','Не определились — ФИО'];}
+ function surveyData(rows){return rows.map(r=>[r.className,r.count,r.ek,r.ekNames,r.pr,r.prNames,r.un,r.unNames]);}
+ window.viewTerm2Survey=async function(){
+  if(!manager())return alert('Свод доступен только директору и заместителям.');
+  const box=document.getElementById('t2stable');if(!box)return;box.innerHTML='<p class="muted">Загрузка…</p>';
+  try{const rows=await surveyAllRows(),h=surveyHeaders();box.innerHTML='<div class="table-wrap term1-summary-table-scroll"><table class="data-table"><thead><tr>'+h.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+surveyData(rows).map(r=>'<tr>'+r.map(x=>'<td style="white-space:pre-line">'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';}
+  catch(e){box.innerHTML='<div class="empty">Не удалось загрузить свод.</div>';alert(e.message||e);}
+ };
+ window.exportTerm2Survey=async function(){
+  if(!manager())return alert('Выгрузка доступна только директору и заместителям.');
+  try{const rows=await surveyAllRows(),h=surveyHeaders();const ws=window.XLSX.utils.aoa_to_sheet([h,...surveyData(rows)]);ws['!cols']=[{wch:12},{wch:12},{wch:18},{wch:38},{wch:18},{wch:38},{wch:20},{wch:38}];const wb=window.XLSX.utils.book_new();window.XLSX.utils.book_append_sheet(wb,ws,'Предварительный опрос');window.XLSX.writeFile(wb,'Предварительный_опрос_Экодолье_Приуралье_1-8.xlsx');}
+  catch(e){alert('Не удалось скачать Excel: '+(e.message||e));}
+ };
+ const style=document.createElement('style');style.id='term2ReportStyles';
+ style.textContent='.term2-survey-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}.term2-survey-counts label,.term2-survey-names label{display:flex;flex-direction:column;gap:6px;min-width:0;font-weight:600}.term2-survey-counts input{width:100%;box-sizing:border-box}.term2-survey-names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.term2-survey-names textarea{width:100%;box-sizing:border-box;min-height:48px;resize:none;overflow:hidden;line-height:1.45;white-space:pre-wrap}@media(max-width:650px){.term2-survey-counts,.term2-survey-names{grid-template-columns:1fr}}';
+ document.head.appendChild(style);
+})();
+</script>
+
 </body></html>
