@@ -1132,11 +1132,11 @@ window.App.pageRenderers["reports"] = function(){
  window.openTerm2Folder=function(){
   const roles=u().roleKeys||[],canUpload=!roles.includes('guest')&&roles.some(x=>['admin','director','deputy','secretary'].includes(x));
   if(window.App?.state)window.App.state.currentPage='reports';
-  const body='<div class="term1-folder-grid">'+
-   '<section class="term1-folder-card term1-folder-docs"><div class="term1-folder-icon">📁</div><div class="term1-folder-content"><h3>Документы</h3><p>'+(canUpload?'Загрузка и просмотр документов за 2 триместр.':'Просмотр документов за 2 триместр.')+'</p><button class="btn" onclick="openDocs(\\'reports\\',\\'Отчеты за 2 триместр\\')">Открыть документы</button></div></section>'+
-   '<section class="term1-folder-card term1-folder-summary"><div class="term1-folder-icon">📈</div><div class="term1-folder-content"><h3>Итоги 1 полугодия (10–11 кл)</h3><p>Отчет классного руководителя 10–11 классов.</p><button class="btn" onclick="openTerm2Halfyear()">Открыть форму</button></div></section>'+
-   '<section class="term1-folder-card term1-folder-quality"><div class="term1-folder-icon">📋</div><div class="term1-folder-content"><h3>Предварительный опрос Экодолье/Приуралье (1–8)</h3><p>Предварительный выбор территории проживания.</p><button class="btn" onclick="openTerm2Survey()">Открыть форму</button></div></section>'+
-   '</div>';
+  const body=\`<div class="term1-folder-grid">
+   <section class="term1-folder-card term1-folder-docs"><div class="term1-folder-icon">📁</div><div class="term1-folder-content"><h3>Документы</h3><p>\${canUpload?'Загрузка и просмотр документов за 2 триместр.':'Просмотр документов за 2 триместр.'}</p><button class="btn" onclick="openDocs('reports','Отчеты за 2 триместр')">Открыть документы</button></div></section>
+   <section class="term1-folder-card term1-folder-summary"><div class="term1-folder-icon">📈</div><div class="term1-folder-content"><h3>Итоги 1 полугодия (10–11 кл)</h3><p>Отчет классного руководителя 10–11 классов.</p><button class="btn" onclick="openTerm2Halfyear()">Открыть форму</button></div></section>
+   <section class="term1-folder-card term1-folder-quality"><div class="term1-folder-icon">📋</div><div class="term1-folder-content"><h3>Предварительный опрос Экодолье/Приуралье (1–8)</h3><p>Предварительный выбор территории проживания.</p><button class="btn" onclick="openTerm2Survey()">Открыть форму</button></div></section>
+  </div>\`;
   reportShell('Отчеты за 2 триместр','Папка отчетов',body);
  };
  window.openTerm2Halfyear=async function(){
@@ -1300,6 +1300,22 @@ window.App.pageRenderers["reports"] = function(){
  const style=document.createElement('style');style.id='term2ReportStyles';
  style.textContent='.term2-survey-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}.term2-survey-counts label,.term2-survey-names label{display:flex;flex-direction:column;gap:6px;min-width:0;font-weight:600}.term2-survey-counts input{width:100%;box-sizing:border-box}.term2-survey-names{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.term2-survey-names textarea{width:100%;box-sizing:border-box;min-height:48px;resize:none;overflow:hidden;line-height:1.45;white-space:pre-wrap}@media(max-width:650px){.term2-survey-counts,.term2-survey-names{grid-template-columns:1fr}}';
  document.head.appendChild(style);
+ const renderReportsHome=function(){
+  const responsible=typeof window.responsibleBlockFor==='function'?window.responsibleBlockFor('reports'):'';
+  const body=\`<div class="module-grid">
+   \${window.moduleCard?window.moduleCard("Отчеты на начало года","Формы отчетов"):'<div class="module-card"><div class="module-card-title">Отчеты на начало года</div></div>'}
+   <div class="module-card" onclick="openTerm1Folder()"><div class="module-icon">📊</div><div class="module-card-title">Отчеты за 1 триместр</div><div class="muted">Формы отчетов</div><div class="module-folder">📂 Открыть папку →</div></div>
+   <div class="module-card" onclick="openTerm2Folder()"><div class="module-icon">📊</div><div class="module-card-title">Отчеты за 2 триместр</div><div class="muted">Формы отчетов</div><div class="module-folder">📂 Открыть папку →</div></div>
+   \${window.moduleCard?window.moduleCard("Отчеты за год","Формы отчетов"):'<div class="module-card"><div class="module-card-title">Отчеты за год</div></div>'}
+  </div>\`;
+  window.shell('Отчеты',responsible+'Периодические отчеты заполняются по установленным формам.',body);
+ };
+ if(window.App){
+  window.App.pageRenderers=window.App.pageRenderers||{};
+  window.App.pageRenderers.reports=renderReportsHome;
+  window.App.reports=window.App.reports||{};
+  window.App.reports.render=renderReportsHome;
+ }
 })();
 </script>
 
