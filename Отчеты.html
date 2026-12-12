@@ -1133,11 +1133,16 @@ window.App.pageRenderers["reports"] = function(){
  window.openTerm2Folder=function(){
   const roles=u().roleKeys||[],canUpload=!roles.includes('guest')&&roles.some(x=>['admin','director','deputy','secretary'].includes(x));
   if(window.App?.state)window.App.state.currentPage='reports';
-  const body=`<div class="term1-folder-grid">
+  const body=`<div class="term1-folder-grid term2-folder-grid">
    <section class="term1-folder-card term1-folder-docs"><div class="term1-folder-icon">📁</div><div class="term1-folder-content"><h3>Документы</h3><p>${canUpload?'Загрузка и просмотр документов за 2 триместр.':'Просмотр документов за 2 триместр.'}</p><button class="btn" onclick="openDocs('reports','Отчеты за 2 триместр')">Открыть документы</button></div></section>
    <section class="term1-folder-card term1-folder-summary"><div class="term1-folder-icon">📈</div><div class="term1-folder-content"><h3>Итоги 1 полугодия (10–11 кл)</h3><p>Отчет классного руководителя 10–11 классов.</p><button class="btn" onclick="openTerm2Halfyear()">Открыть форму</button></div></section>
    <section class="term1-folder-card term1-folder-quality"><div class="term1-folder-icon">📋</div><div class="term1-folder-content"><h3>Предварительный опрос Экодолье/Приуралье (1–8)</h3><p>Предварительный выбор территории проживания.</p><button class="btn" onclick="openTerm2Survey()">Открыть форму</button></div></section>
   </div>`;
+  if(!document.getElementById('term2FolderStyles')){
+   const style=document.createElement('style');style.id='term2FolderStyles';
+   style.textContent='.term2-folder-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;align-items:stretch}.term2-folder-grid .term1-folder-card{border:2px solid #d6e3ef;border-radius:15px;padding:16px;background:#fff;box-shadow:0 3px 12px rgba(20,45,70,.06)}.term2-folder-grid .term1-folder-docs{background:#f2faf5;border-color:#78b995}.term2-folder-grid .term1-folder-summary{background:#fff8e9;border-color:#e7b85c}.term2-folder-grid .term1-folder-quality{background:#f2f6ff;border-color:#91aee8}.term2-folder-grid .term1-folder-docs .term1-folder-icon{background:#dcefe3}.term2-folder-grid .term1-folder-summary .term1-folder-icon{background:#f8e8bf}.term2-folder-grid .term1-folder-quality .term1-folder-icon{background:#dfe8fb}@media(max-width:620px){.term2-folder-grid{grid-template-columns:1fr;gap:12px}.term2-folder-grid .term1-folder-card{padding:15px;border-width:2px}.term2-folder-grid .term1-folder-content h3{font-size:15px}.term2-folder-grid .term1-folder-content p{min-height:0}}';
+   document.head.appendChild(style);
+  }
   reportShell('Отчеты за 2 триместр','Папка отчетов',body);
  };
  window.openTerm2Halfyear=async function(){
