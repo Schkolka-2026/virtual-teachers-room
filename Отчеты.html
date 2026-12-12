@@ -442,7 +442,8 @@ window.openTerm1Summary=async function(){
     @media(max-width:850px){.term1-district-grid{grid-template-columns:repeat(4,minmax(0,1fr))}.term1-top-row{grid-template-columns:1fr 1fr}.term1-top-row .term1-inline-field:last-child{grid-column:1/-1}}
     @media(max-width:560px){.term1-top-row{grid-template-columns:1fr}.term1-top-row .term1-inline-field:last-child{grid-column:auto}.term1-result-row,.term1-result-row:has(.term1-secondary-label){grid-template-columns:112px 58px minmax(0,1fr)}.term1-result-row .term1-secondary-label{grid-column:1/2;text-align:left}.term1-result-row #t1goodone4,.term1-result-row #t1threeone3{grid-column:2/3}.term1-district-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
    `;
-   document.head.appendChild(style);
+   style.textContent += '.term2-halfyear-form .term1-results-panel{padding:10px 12px;margin:8px 0 10px}.term2-halfyear-form .term1-result-row{grid-template-columns:145px 64px;gap:8px;margin:5px 0}.term2-halfyear-form .term1-result-row:has(.term1-secondary-label){grid-template-columns:145px 64px minmax(130px,1fr) 64px}.term2-halfyear-form #t2hcheck{font-size:12px;margin:6px 0}.term2-halfyear-form .diag-actions{margin-top:8px;gap:8px}';
+ document.head.appendChild(style);
   }
   if(window.App?.state)window.App.state.currentPage='reports';
   window.shell('Отчеты за 1 триместр','Итоги 1 триместр',body);
@@ -1146,7 +1147,7 @@ window.App.pageRenderers["reports"] = function(){
    const opts=ctx.classes.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');
    const first=ctx.classes[0]||null;
    const body=ctx.classes.length?
-    '<div class="card term1-form-card"><h3>Итоги 1 полугодия (10–11 кл)</h3>'+
+    '<div class="card term1-form-card term2-halfyear-form"><h3>Итоги 1 полугодия (10–11 кл)</h3>'+
     '<div class="term1-top-row"><div class="term1-inline-field"><label for="t2hclass">Мой класс</label><select id="t2hclass" onchange="term2HalfyearClassChanged()">'+opts+'</select></div>'+
     '<div class="term1-inline-field"><label for="t2hcount">Количество учеников</label><input id="t2hcount" type="number" readonly value="'+first.count+'"></div>'+
     '<div class="term1-inline-field"><label>Классный руководитель</label><input readonly value="'+esc(ctx.user.name||'')+'"></div></div>'+
