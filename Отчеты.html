@@ -1012,7 +1012,7 @@ window.App.reports.render = function(){
   const body = `<div class="module-grid">
     ${cards.map(([title, subtitle]) => `
       <div class="module-card"
-           onclick="${title === 'Отчеты за 1 триместр' ? 'openTerm1Folder()' : "openDocs('reports','" + title + "')"}">
+           onclick="${title === 'Отчеты за 1 триместр' ? 'openTerm1Folder()' : title === 'Отчеты за 2 триместр' ? 'openTerm2Folder()' : "openDocs('reports','" + title + "')"}">
         <div class="module-icon">📊</div>
         <div class="module-card-title">${title}</div>
         <div class="muted">${subtitle}</div>
