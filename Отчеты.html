@@ -1084,16 +1084,16 @@ window.openTerm1Folder=function(){
  async function context(min,max){
   const id=auth();if(!id)throw new Error('Не удалось определить учетную запись пользователя.');
   const y=await year();
+  const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(id));
+  const leaderClassIds=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
   let rows;
   if(manager()){
    rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max);
   }else{
-   const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(id));
-   const ids=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
-   if(!ids.length)return {year:y,classes:[],user:u()};
-   rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+ids.join(',')+')');
+   if(!leaderClassIds.length)return {year:y,classes:[],leaderClassIds,user:u()};
+   rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+leaderClassIds.join(',')+')');
   }
-  return {year:y,user:u(),classes:(rows||[]).map(x=>({id:Number(x.id),name:String(x.grade||'')+String(x.letter||''),count:Number(x.student_count)||0})).filter(x=>x.name).sort((a,b)=>sort(a.name,b.name))};
+  return {year:y,user:u(),leaderClassIds,classes:(rows||[]).map(x=>({id:Number(x.id),name:String(x.grade||'')+String(x.letter||''),count:Number(x.student_count)||0})).filter(x=>x.name).sort((a,b)=>sort(a.name,b.name))};
  }
  function n(id){const raw=String(document.getElementById(id)?.value??'').trim();if(!raw)return 0;const v=Number(raw);if(!Number.isInteger(v)||v<0)throw new Error('В числовых полях допускаются только целые неотрицательные числа.');return v;}
  function set(id,v){const el=document.getElementById(id);if(el)el.value=v??'';}
@@ -1166,9 +1166,10 @@ window.openTerm1Folder=function(){
   return {class_id:cls.id,academic_year_id:ctx.year,class_name:cls.name,teacher_user_id:auth(),teacher_name:String(ctx.user.name||''),student_count:cls.count,excellent_count:v.ex,good_count:v.good,good_one_four_count:v.one4,satisfactory_count:v.three,satisfactory_one_three_count:v.one3,failing_count:v.fail,not_assessed_count:v.na,excellent_names:document.getElementById('t2hexnames')?.value.trim()||'',failing_names:document.getElementById('t2hfailnames')?.value.trim()||'',not_assessed_details:document.getElementById('t2hnadetails')?.value.trim()||'',updated_at:new Date().toISOString()};
  }
  window.saveTerm2Halfyear=async function(){
-  if(manager())return alert('Директор и заместители могут просматривать свод, но не изменять отчеты классных руководителей.');
   try{
-   const p=halfyearPayload(),old=await window.sbRest('term2_halfyear_summaries','select=id&class_id=eq.'+p.class_id+'&academic_year_id=eq.'+p.academic_year_id);
+   const p=halfyearPayload();
+   if(manager()&&!(window.__term2Halfyear?.leaderClassIds||[]).includes(p.class_id))return alert('Директор и заместители могут заполнять отчет только по классу, в котором они назначены классными руководителями.');
+   const old=await window.sbRest('term2_halfyear_summaries','select=id&class_id=eq.'+p.class_id+'&academic_year_id=eq.'+p.academic_year_id);
    if(old?.length)await window.sbMutate('term2_halfyear_summaries','PATCH','id=eq.'+old[0].id,p);
    else await window.sbMutate('term2_halfyear_summaries','POST','',p);
    const m=document.getElementById('t2hmessage');if(m)m.textContent='Отчет сохранен.';alert('Итоги 1 полугодия сохранены.');await window.viewTerm2Halfyear();
@@ -1248,9 +1249,10 @@ window.openTerm1Folder=function(){
   return {class_id:cls.id,academic_year_id:ctx.year,class_name:cls.name,teacher_user_id:auth(),teacher_name:String(ctx.user.name||''),student_count:cls.count,ekodolye_count:n('t2sek'),ekodolye_names:document.getElementById('t2sekNames')?.value||'',priuralye_count:n('t2spr'),priuralye_names:document.getElementById('t2sprNames')?.value||'',undecided_count:n('t2sund'),undecided_names:document.getElementById('t2sundNames')?.value||'',updated_at:new Date().toISOString()};
  }
  window.saveTerm2Survey=async function(){
-  if(manager())return alert('Директор и заместители могут просматривать свод, но не изменять отчеты классных руководителей.');
   try{
-   const p=surveyPayload(),old=await window.sbRest('term2_preliminary_surveys','select=id&class_id=eq.'+p.class_id+'&academic_year_id=eq.'+p.academic_year_id);
+   const p=surveyPayload();
+   if(manager()&&!(window.__term2Survey?.leaderClassIds||[]).includes(p.class_id))return alert('Директор и заместители могут заполнять отчет только по классу, в котором они назначены классными руководителями.');
+   const old=await window.sbRest('term2_preliminary_surveys','select=id&class_id=eq.'+p.class_id+'&academic_year_id=eq.'+p.academic_year_id);
    if(old?.length)await window.sbMutate('term2_preliminary_surveys','PATCH','id=eq.'+old[0].id,p);else await window.sbMutate('term2_preliminary_surveys','POST','',p);
    const m=document.getElementById('t2smessage');if(m)m.textContent='Отчет сохранен.';alert('Предварительный опрос сохранен.');
   }catch(e){console.error(e);alert('Не удалось сохранить отчет: '+(e.message||e));}
