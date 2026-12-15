@@ -342,10 +342,15 @@ async function term1Context(){
  if(!authId) throw new Error('Не удалось определить учётную запись пользователя.');
  const year=typeof window.getCurrentAcademicYearId==='function'?await window.getCurrentAcademicYearId():null;
  if(year==null||year==='') throw new Error('Не удалось определить текущий учебный год.');
- const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(authId));
- const ids=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
- if(!ids.length) return {year:Number(year),classes:[],user};
- const rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+year+'&id=in.('+ids.join(',')+')');
+ let rows;
+ if(term1Manager()){
+  rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+year);
+ }else{
+  const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(authId));
+  const ids=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
+  if(!ids.length) return {year:Number(year),classes:[],user};
+  rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+year+'&id=in.('+ids.join(',')+')');
+ }
  const classes=(rows||[]).map(x=>({id:Number(x.id),name:String(x.grade||'')+String(x.letter||''),count:Number(x.student_count)||0}))
    .filter(x=>x.name).sort((a,b)=>term1Sort(a.name,b.name));
  return {year:Number(year),classes,user};
@@ -1118,10 +1123,15 @@ window.App.pageRenderers["reports"] = function(){
  async function context(min,max){
   const id=auth();if(!id)throw new Error('Не удалось определить учетную запись пользователя.');
   const y=await year();
-  const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(id));
-  const ids=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
-  if(!ids.length)return {year:y,classes:[],user:u()};
-  const rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+ids.join(',')+')');
+  let rows;
+  if(manager()){
+   rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max);
+  }else{
+   const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(id));
+   const ids=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
+   if(!ids.length)return {year:y,classes:[],user:u()};
+   rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+ids.join(',')+')');
+  }
   return {year:y,user:u(),classes:(rows||[]).map(x=>({id:Number(x.id),name:String(x.grade||'')+String(x.letter||''),count:Number(x.student_count)||0})).filter(x=>x.name).sort((a,b)=>sort(a.name,b.name))};
  }
  function n(id){const raw=String(document.getElementById(id)?.value??'').trim();if(!raw)return 0;const v=Number(raw);if(!Number.isInteger(v)||v<0)throw new Error('В числовых полях допускаются только целые неотрицательные числа.');return v;}
