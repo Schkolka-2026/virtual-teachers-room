@@ -1087,12 +1087,8 @@ window.openTerm1Folder=function(){
   const links=await window.sbRest('class_leaders','select=class_id&user_id=eq.'+encodeURIComponent(id));
   const leaderClassIds=[...new Set((links||[]).map(x=>Number(x.class_id)).filter(Number.isFinite))];
   let rows;
-  if(manager()){
-   rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max);
-  }else{
-   if(!leaderClassIds.length)return {year:y,classes:[],leaderClassIds,user:u()};
-   rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+leaderClassIds.join(',')+')');
-  }
+  if(!leaderClassIds.length)return {year:y,classes:[],leaderClassIds,user:u()};
+  rows=await window.sbRest('classes','select=id,grade,letter,student_count,academic_year_id&is_active=eq.true&academic_year_id=eq.'+y+'&grade=gte.'+min+'&grade=lte.'+max+'&id=in.('+leaderClassIds.join(',')+')');
   return {year:y,user:u(),leaderClassIds,classes:(rows||[]).map(x=>({id:Number(x.id),name:String(x.grade||'')+String(x.letter||''),count:Number(x.student_count)||0})).filter(x=>x.name).sort((a,b)=>sort(a.name,b.name))};
  }
  function n(id){const raw=String(document.getElementById(id)?.value??'').trim();if(!raw)return 0;const v=Number(raw);if(!Number.isInteger(v)||v<0)throw new Error('В числовых полях допускаются только целые неотрицательные числа.');return v;}
@@ -1134,7 +1130,7 @@ window.openTerm1Folder=function(){
     '<div class="term1-result-row"><label for="t2hfail">Неуспевающие:</label><input class="term1-number" id="t2hfail" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"><textarea id="t2hfailnames" rows="1" placeholder="ФИ учеников и предмет"></textarea></div>'+
     '<div class="term1-result-row"><label for="t2hna">Неаттестованные:</label><input class="term1-number" id="t2hna" type="number" min="0" step="1" value="0" oninput="recalcTerm2Halfyear()"><textarea id="t2hnadetails" rows="1" placeholder="ФИ учеников, предмет и причина"></textarea></div></section>'+
     '<div class="term1-summary-fields"><div class="diag-field"><label>Успеваемость</label><input id="t2hachievement" readonly value="0,00%"></div><div class="diag-field"><label>Качество</label><input id="t2hquality" readonly value="0,00%"></div></div><div id="t2hcheck" class="muted"></div><div class="diag-actions"><button class="btn green" onclick="saveTerm2Halfyear()">Сохранить и отправить</button><button class="btn" onclick="editTerm2Halfyear()">Редактировать сохранённый отчет</button></div><div id="t2hmessage" class="muted"></div></div>'
-    :'<div class="card"><p>Вам не назначено классное руководство в 10–11 классах текущего учебного года.</p></div>';
+    :(manager()?'<div class="card term1-form-card term2-halfyear-form"><h3>Итоги 1 полугодия (10–11 кл)</h3><div class="term1-top-row"><div class="term1-inline-field"><label for="t2hclass">Мой класс</label><select id="t2hclass" disabled><option value=""></option></select></div><div class="term1-inline-field"><label for="t2hcount">Количество учеников</label><input id="t2hcount" type="number" readonly disabled value=""></div></div><p class="muted">Для заполнения отчета необходимо быть назначенным классным руководителем 10–11 класса.</p></div>':'<div class="card"><p>Вам не назначено классное руководство в 10–11 классах текущего учебного года.</p></div>');
    const summary=manager()?'<div class="card"><h3>Свод по классам</h3><div class="diag-actions"><button class="btn" onclick="viewTerm2Halfyear()">Просмотреть</button><button class="btn" onclick="exportTerm2Halfyear()">Скачать Excel</button></div><div id="t2htable"></div></div>':'';
    const reportBody=body+summary;
    if(!document.getElementById('term2HalfyearCompactStyles')){
@@ -1231,7 +1227,7 @@ window.openTerm1Folder=function(){
     '<label><span>ФИО — Приуралье</span><textarea id="t2sprNames" rows="2" oninput="term2SurveyGrow(this)" placeholder="Вносите фамилии по одной в строке"></textarea></label>'+
     '<label><span>ФИО — еще не определились</span><textarea id="t2sundNames" rows="2" oninput="term2SurveyGrow(this)" placeholder="Вносите фамилии по одной в строке"></textarea></label></div>'+
     '<div class="diag-actions"><button class="btn green" onclick="saveTerm2Survey()">Сохранить и отправить</button><button class="btn" onclick="editTerm2Survey()">Редактировать сохраненный отчет</button></div><div id="t2smessage" class="muted"></div></div>'
-    :'<div class="card"><p>Вам не назначено классное руководство в 1–8 классах текущего учебного года.</p></div>';
+    :(manager()?'<div class="card term1-form-card"><h3>Предварительный опрос Экодолье/Приуралье (1–8)</h3><div class="term1-top-row"><div class="term1-inline-field"><label for="t2sclass">Мой класс</label><select id="t2sclass" disabled><option value=""></option></select></div><div class="term1-inline-field"><label for="t2scount">Количество учеников</label><input id="t2scount" readonly disabled type="number" value=""></div></div><p class="muted">Для заполнения отчета необходимо быть назначенным классным руководителем одного из 1–8 классов.</p></div>':'<div class="card"><p>Вам не назначено классное руководство в 1–8 классах текущего учебного года.</p></div>');
    const summary=manager()?'<div class="card"><h3>Свод по классам</h3><div class="diag-actions"><button class="btn" onclick="viewTerm2Survey()">Просмотреть</button><button class="btn" onclick="exportTerm2Survey()">Скачать Excel</button></div><div id="t2stable"></div></div>':'';
    const reportBody=body+summary;
    reportShell('Предварительный опрос Экодолье/Приуралье (1–8)','Форма для классных руководителей 1–8 классов',reportBody+reportNav('term2'));window.term2SurveyRecalc();
