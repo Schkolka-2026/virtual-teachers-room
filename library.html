@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head><meta charset="utf-8"><title>Занятость библиотеки</title></head>
+<body>
+<style data-app-style>
+.library-home-card{margin-top:0;min-width:0}
+.library-home-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.library-date-picker{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+.library-date-picker input{max-width:155px;padding:7px 9px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--text)}
+.library-home-table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px}
+.library-home-table th,.library-home-table td{padding:8px 6px;text-align:left;border-bottom:1px solid var(--line);vertical-align:top}
+.library-home-table th{color:var(--muted);font-weight:700}
+.library-home-table td:first-child{white-space:nowrap;font-weight:700;color:var(--green-800)}
+.library-row-actions{display:flex;gap:5px;flex-wrap:wrap}
+.library-row-actions button{border:0;background:transparent;color:var(--green-800);font-size:11px;cursor:pointer;padding:2px}
+.library-modal-backdrop{position:fixed;inset:0;background:#17231dcc;z-index:10020;display:flex;align-items:center;justify-content:center;padding:16px}
+.library-modal{background:#fff;border-radius:16px;padding:20px;width:min(520px,100%);max-height:90vh;overflow:auto;box-shadow:0 18px 55px #0003}
+.library-modal h3{margin:0 0 14px}
+.library-form-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.library-form-grid .wide{grid-column:1/-1}
+.library-date-time-row{grid-column:1/-1;display:grid;grid-template-columns:1.15fr 1fr 1fr;gap:10px;align-items:end;min-width:0}
+.library-date-time-row>div{min-width:0}
+.library-date-time-row input{width:100%;min-width:0}
+.library-form-grid datalist{font-size:13px}
+.library-form-grid label{display:block;font-size:12px;font-weight:700;margin-bottom:5px}
+.library-form-grid input{width:100%;box-sizing:border-box;padding:10px;border:1px solid var(--line);border-radius:9px;background:#fff}
+.library-modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.library-error{color:#a52a2a;background:#fff0ef;border:1px solid #efc1bd;padding:9px 11px;border-radius:9px;font-size:12px;margin-top:10px}
+.library-empty{padding:15px 4px;color:var(--muted);font-size:12px}
+.library-loading{padding:12px 4px;color:var(--muted);font-size:12px}
+.library-conflict{color:#a52a2a;font-size:12px;margin-top:8px}
+.home-second-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;align-items:start;margin-top:16px}
+.home-second-row>.card{margin:0;min-width:0}
+.home-second-row .home-plan{margin-top:0}
+@media(max-width:680px){
+ .home-second-row{grid-template-columns:1fr}
+ .library-form-grid{grid-template-columns:1fr}
+ .library-form-grid .wide{grid-column:auto}
+ .library-date-time-row{grid-template-columns:1.15fr 1fr 1fr;gap:6px}
+ .library-date-time-row label{font-size:11px}
+ .library-date-time-row input{padding:8px 5px;font-size:12px}
+ .library-home-table{font-size:11px}
+ .library-home-table th,.library-home-table td{padding:7px 4px}
+ .library-home-head{align-items:flex-start}
+ .library-date-picker{width:100%;justify-content:space-between}
+ .library-date-picker input{flex:1;max-width:none}
+}
+</style>
+<script type="text/plain" data-module>
+(() => {
+  const TABLE = "library_events";
+  const state = { date: localDate(), events: [], loading: false, error: "", editingId: null };
+
+  function localDate(d=new Date()) {
+    const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,"0"), day=String(d.getDate()).padStart(2,"0");
+    return `${y}-${m}-${day}`;
+  }
+  function esc(value) {
+    return String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  }
+  function appState(){ return window.App?.state || window.state || {}; }
+  function user(){ return appState().currentUser || {}; }
+  function isGuest(){ return (user().roleKeys||[]).includes("guest") || user().roleKey==="guest"; }
+  function isManager(){ return (user().roleKeys||[]).some(r=>["admin","director","deputy"].includes(r)); }
+  function canManage(row){ return isManager() || Number(row.created_by_employee_id)===Number(user().id); }
+  function formatDate(value){
+    if(!value) return "";
+    const p=String(value).slice(0,10).split("-").map(Number);
+    return p.length===3 ? new Date(p[0],p[1]-1,p[2]).toLocaleDateString("ru-RU") : value;
+  }
+  function dbFunction(name){return window[name]||window.__schoolBase?.[name]||null;}
+  async function dbRest(...args){const fn=dbFunction("sbRest");if(typeof fn!=="function")throw new Error("Подключение к базе данных не найдено. Обновите страницу и войдите снова.");return fn(...args);}
+  async function dbMutate(...args){const fn=dbFunction("sbMutate");if(typeof fn!=="function")throw new Error("Функция сохранения базы данных не найдена. Обновите страницу и войдите снова.");return fn(...args);}
+  function conductorOptions(){
+    const users=[...(appState().users||[])],me=user();
+    if(me?.name&&!users.some(u=>String(u.name||"").trim()===String(me.name).trim()))users.push(me);
+    const names=[...new Set(users.filter(u=>!u.roleKeys?.includes("guest")&&u.name).map(u=>String(u.name).trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"ru"));
+    return names.map(name=>'<option value="'+esc(name)+'"></option>').join("");
+  }
+  function homeCard(){
+    if(isGuest()) return "";
+    return `<section class="card library-home-card">
+      <div class="library-home-head">
+        <div><h3>📚 Занятость библиотеки</h3><div class="muted">Расписание мероприятий на выбранную дату</div></div>
+        <div class="library-date-picker"><label for="libraryHomeDate">Дата</label><input id="libraryHomeDate" type="date" value="${esc(state.date)}" onchange="LibraryModule.changeDate(this.value)"></div>
+      </div>
+      <div id="libraryHomeEvents"><div class="library-loading">Загрузка расписания…</div></div>
+      <div style="margin-top:10px"><button class="btn green" onclick="LibraryModule.openForm()">＋ Добавить мероприятие</button></div>
+    </section>`;
+  }
+  function rowHtml(row){
+    const actions=canManage(row)?`<div class="library-row-actions"><button onclick="LibraryModule.openForm(${Number(row.id)})">Изменить</button><button onclick="LibraryModule.remove(${Number(row.id)})">Удалить</button></div>`:"";
+    return `<tr><td>${esc(String(row.start_time).slice(0,5))}–${esc(String(row.end_time).slice(0,5))}</td><td>${esc(row.event_title)}</td><td>${esc(row.conductor_name)}${actions}</td></tr>`;
+  }
+  function renderEvents(){
+    const target=document.getElementById("libraryHomeEvents");
+    if(!target) return;
+    if(state.loading){target.innerHTML='<div class="library-loading">Загрузка расписания…</div>';return;}
+    if(state.error){target.innerHTML=`<div class="library-error">${esc(state.error)}</div>`;return;}
+    if(!state.events.length){target.innerHTML='<div class="library-empty">На выбранную дату мероприятий пока нет.</div>';return;}
+    target.innerHTML=`<div class="table-wrap"><table class="library-home-table"><thead><tr><th>Время</th><th>Мероприятие</th><th>Кто проводит</th></tr></thead><tbody>${state.events.map(rowHtml).join("")}</tbody></table></div>`;
+  }
+  async function load(date=state.date){
+    state.date=date||localDate(); state.loading=true; state.error=""; renderEvents();
+    try{
+      const rows=await dbRest(TABLE,`select=*&event_date=eq.${encodeURIComponent(state.date)}&order=start_time.asc,id.asc`);
+      state.events=Array.isArray(rows)?rows:[];
+    }catch(e){state.events=[];state.error="Не удалось загрузить занятость библиотеки. "+(e.message||String(e));}
+    finally{state.loading=false;renderEvents();}
+  }
+  async function changeDate(value){ if(!value)return; state.date=value; const input=document.getElementById("libraryHomeDate");if(input)input.value=value;await load(value); }
+  function openForm(id=null){
+    if(isGuest()) return;
+    const existing=id?state.events.find(x=>Number(x.id)===Number(id)):null;
+    if(id&&!existing) return alert("Мероприятие не найдено. Обновите список.");
+    if(existing&&!canManage(existing)) return alert("У вас нет прав на изменение этого мероприятия.");
+    state.editingId=existing?Number(existing.id):null;
+    document.querySelector(".library-modal-backdrop")?.remove();
+    const currentName=user().name||"";
+    const date=existing?.event_date||state.date||localDate();
+    const start=existing?String(existing.start_time).slice(0,5):"";
+    const end=existing?String(existing.end_time).slice(0,5):"";
+    const title=existing?.event_title||"";
+    const conductor=existing?.conductor_name||currentName;
+    const backdrop=document.createElement("div");
+    backdrop.className="library-modal-backdrop";
+    backdrop.innerHTML=`<div class="library-modal" role="dialog" aria-modal="true">
+      <h3>${existing?"Изменить мероприятие":"Новое мероприятие в библиотеке"}</h3>
+      <div class="library-form-grid">
+        <div class="library-date-time-row">
+          <div><label for="libDate">Дата</label><input id="libDate" type="date" value="${esc(date)}" required></div>
+          <div><label for="libStart">Время с</label><input id="libStart" type="time" value="${esc(start)}" required></div>
+          <div><label for="libEnd">Время до</label><input id="libEnd" type="time" value="${esc(end)}" required></div>
+        </div>
+        <div class="wide"><label for="libTitle">Мероприятие</label><input id="libTitle" maxlength="250" value="${esc(title)}" required placeholder="Название мероприятия"></div>
+        <div class="wide"><label for="libConductor">Кто проводит</label><input id="libConductor" list="libraryConductorOptions" autocomplete="off" maxlength="180" value="${esc(conductor)}" required placeholder="Начните вводить фамилию сотрудника"><datalist id="libraryConductorOptions">${conductorOptions()}</datalist></div>
+      </div>
+      <div id="libFormError" class="library-error" style="display:none"></div>
+      <div class="library-modal-actions"><button class="btn" onclick="LibraryModule.closeForm()">Отмена</button><button class="btn green" onclick="LibraryModule.save()">Сохранить</button></div>
+    </div>`;
+    backdrop.addEventListener("click",e=>{if(e.target===backdrop)closeForm();});
+    document.body.appendChild(backdrop);
+  }
+  function closeForm(){document.querySelector(".library-modal-backdrop")?.remove();state.editingId=null;}
+  function showFormError(message){
+    const box=document.getElementById("libFormError");
+    if(box){box.textContent=message;box.style.display="block";}
+    else alert(message);
+  }
+  function overlap(aStart,aEnd,bStart,bEnd){return aStart<bEnd && aEnd>bStart;}
+  async function save(){
+    const date=document.getElementById("libDate")?.value||"";
+    const start=document.getElementById("libStart")?.value||"";
+    const end=document.getElementById("libEnd")?.value||"";
+    const title=(document.getElementById("libTitle")?.value||"").trim();
+    const conductor=(document.getElementById("libConductor")?.value||"").trim();
+    if(!date||!start||!end||!title||!conductor){showFormError("Заполните дату, время начала и окончания, мероприятие и поле «Кто проводит».");return;}
+    if(start>=end){showFormError("Время окончания должно быть позже времени начала.");return;}
+    const conflict=state.events.find(x=>Number(x.id)!==Number(state.editingId)&&overlap(start,end,String(x.start_time).slice(0,5),String(x.end_time).slice(0,5)));
+    if(date===state.date&&conflict){showFormError(`Это время уже занято: ${String(conflict.start_time).slice(0,5)}–${String(conflict.end_time).slice(0,5)} — ${conflict.event_title}. Выберите другое время.`);return;}
+    const payload={event_date:date,start_time:start,end_time:end,event_title:title,conductor_name:conductor,updated_at:new Date().toISOString()};
+    if(!state.editingId){payload.created_by_employee_id=Number(user().id);payload.created_by_name=user().name||"";}
+    try{
+      const saved=state.editingId
+        ? await dbMutate(TABLE,"PATCH",`id=eq.${encodeURIComponent(state.editingId)}`,payload)
+        : await dbMutate(TABLE,"POST","",payload);
+      closeForm();
+      state.date=date;
+      await load(date);
+    }catch(e){
+      showFormError((e.message||String(e)).includes("занята")?(e.message||String(e)):"Не удалось сохранить мероприятие. "+(e.message||String(e)));
+    }
+  }
+  async function remove(id){
+    const row=state.events.find(x=>Number(x.id)===Number(id));
+    if(!row||!canManage(row)) return alert("У вас нет прав на удаление этого мероприятия.");
+    if(!confirm(`Удалить мероприятие «${row.event_title}»?`))return;
+    try{await dbMutate(TABLE,"DELETE",`id=eq.${encodeURIComponent(id)}`,null);await load(state.date);}
+    catch(e){alert("Не удалось удалить мероприятие. "+(e.message||String(e)));}
+  }
+  async function mountHome(){
+    if(isGuest())return;
+    const dateInput=document.getElementById("libraryHomeDate");
+    if(dateInput)dateInput.value=state.date;
+    await load(state.date);
+  }
+  window.LibraryModule={homeCard,mountHome,changeDate,openForm,closeForm,save,remove,load};
+})();
+</script>
+</body></html>
