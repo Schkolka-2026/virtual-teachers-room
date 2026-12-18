@@ -1698,12 +1698,12 @@ if(!window.__schoolRuntimeTimer){
 }
 
 // Refresh server-backed state whenever the user navigates.
-window.navigate=async function(page){
+window.navigate=function(page){
   closeMobileMenu();
   if(isGuest()&&!guestPageAllowed(page))return;
   state.currentPage=page;save();document.getElementById('profileMenu').classList.add('hidden');
-  try{await refreshRuntimeData();}catch(e){}
   render();window.scrollTo({top:0,behavior:'smooth'});
+  refreshRuntimeData().then(()=>{if(state.currentPage===page)render();}).catch(e=>console.warn('refresh after navigation',e));
 };
 
 
