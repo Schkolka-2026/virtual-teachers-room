@@ -398,8 +398,26 @@
         }
       }
 
+      window.__schoolModulesReady = false;
+      const moduleErrors = [];
       try{
-        for(const path of moduleOrder) await loadHtmlModule(path);
+        for(const path of moduleOrder){
+          try{
+            await loadHtmlModule(path);
+          }catch(error){
+            moduleErrors.push(path + ": " + (error.message || error));
+            console.error("Ошибка загрузки модуля " + path + ":", error);
+          }
+        }
+        const requiredRenderers = ["plan","admin","vseobuch","education","upbringing","security","ovz","journal","olymp","gia","attestation","career","psych","reports","mydata","settings","archive","schedule"];
+        const missingRenderers = requiredRenderers.filter(name=>typeof window.App?.pageRenderers?.[name] !== "function");
+        if(typeof window.renderAnalytics !== "function") missingRenderers.push("analytics");
+        if(typeof window.PlanModule?.render !== "function") missingRenderers.push("PlanModule");
+        if(typeof window.LibraryModule?.homeCard !== "function" || typeof window.LibraryModule?.mountHome !== "function") missingRenderers.push("LibraryModule");
+        if(moduleErrors.length || missingRenderers.length){
+          const details = [...moduleErrors, ...(missingRenderers.length ? ["Не зарегистрированы обязательные обработчики: " + missingRenderers.join(", ")] : [])];
+          throw new Error(details.join("; "));
+        }
         const publicLogoUrl = "https://disk.yandex.ru/i/sf-X_DtdpxQy8A";
         try{
           const api = "https://cloud-api.yandex.net/v1/disk/public/resources/download?public_key=" + encodeURIComponent(publicLogoUrl);
@@ -413,10 +431,12 @@
         }catch(logoError){
           console.warn("Не удалось получить прямую ссылку на логотип с Яндекс Диска:", logoError);
         }
+        window.__schoolModulesReady = true;
       }catch(error){
+        window.__schoolModulesReady = false;
         console.error("Ошибка загрузки модулей приложения:", error);
         const box = document.getElementById("loginError");
-        if(box) box.textContent = "Не удалось загрузить приложение: " + (error.message || error);
+        if(box) box.textContent = "Приложение загружено не полностью. Вход временно недоступен. " + (error.message || error);
       }
     })();
   </script>
