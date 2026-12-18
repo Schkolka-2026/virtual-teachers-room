@@ -12,7 +12,7 @@
  <body>
   <section id="authScreen">
    <div class="auth-brand">
-    <img alt="Логотип Школы Экодолье" class="brand-logo" src="https://disk.yandex.ru/i/sf-X_DtdpxQy8A"/>
+    <img alt="Логотип Школы Экодолье" class="brand-logo" src="./logo.jpg"/>
     <h1>
      Школа
      <br/>
@@ -422,19 +422,6 @@
           console.warn("Приложение загружено частично. Недоступные модули:", moduleWarnings);
           const box = document.getElementById("loginError");
           if(box) box.textContent = "Основные разделы доступны. Некоторые дополнительные разделы не загрузились: " + moduleWarnings.join("; ");
-        }
-        const publicLogoUrl = "https://disk.yandex.ru/i/sf-X_DtdpxQy8A";
-        try{
-          const api = "https://cloud-api.yandex.net/v1/disk/public/resources/download?public_key=" + encodeURIComponent(publicLogoUrl);
-          const response = await fetch(api);
-          if(!response.ok) throw new Error("Yandex Disk API returned HTTP " + response.status);
-          const payload = await response.json();
-          if(!payload.href) throw new Error("Yandex Disk did not return a direct image URL");
-          document.querySelectorAll("img").forEach(img=>{
-            if(img.getAttribute("src")===publicLogoUrl) img.src=payload.href;
-          });
-        }catch(logoError){
-          console.warn("Не удалось получить прямую ссылку на логотип с Яндекс Диска:", logoError);
         }
         window.__schoolModulesReady = true;
       }catch(error){
