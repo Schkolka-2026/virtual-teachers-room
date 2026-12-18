@@ -1295,6 +1295,7 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
   document.getElementById("forgotPasswordBtn")?.addEventListener("click",requestPasswordReset);
   document.getElementById("loginForm").addEventListener("submit",async e=>{
     e.preventDefault();
+    if(window.__schoolModulesReady!==true){const box=document.getElementById("loginError");if(box)box.textContent="Приложение еще загружается или загружено не полностью. Повторите попытку после завершения загрузки.";return;}
     const errorBox=document.getElementById("loginError");
     const submitBtn=e.currentTarget.querySelector('button[type="submit"]');
     const guestMode=document.getElementById("guestMode")?.checked;
@@ -1726,8 +1727,5 @@ window.App.renderResponsibleBlock = function(page){
   return `<div class="responsible-line"><b>Ответственный за направление:</b><span>${escapeHtml(responsible||"не назначен")}</span>${(isAdmin()||state.currentUser?.roleKeys?.includes("director"))?`<button class="small-btn" onclick="setResponsible('${page}')">Изменить</button>`:""}</div>`;
 };
 
-</script>
-<script type="text/plain" data-module>
-window.App.pageRenderers.plan = window.renderPlan;
 </script>
 </body></html>
