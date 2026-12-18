@@ -1327,7 +1327,6 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
       if(submitBtn){submitBtn.disabled=false;submitBtn.textContent="Войти";}
     }
   });
-  window.navigate=function(page){closeMobileMenu();if(isGuest()&&!guestPageAllowed(page))return;if(page==="attendance"){state.currentPage="attendance";}else{state.currentPage=page;}save();document.getElementById("profileMenu").classList.add("hidden");render();window.scrollTo({top:0,behavior:"smooth"});};
   const oldTaskBadge=document.getElementById("taskBadge");
   /* startup is executed from core.js after all modules are loaded */
   window.__schoolBase = window.__schoolBase || {};
@@ -1469,17 +1468,6 @@ window.render = function(){
   if(state?.currentPage === 'analytics' && window.App.analytics?.render) return window.App.analytics.render();
   if(state?.currentPage === 'reports' && window.App.reports?.render) return window.App.reports.render();
   return __legacyRender();
-};
-
-// Navigation is wrapped so module renderers are used after their files are loaded.
-const __legacyNavigate = window.navigate;
-window.navigate = function(page){
-  if(state?.currentPage !== page) state.currentPage = page;
-  if(typeof save === 'function') save();
-  document.getElementById('profileMenu')?.classList.add('hidden');
-  if(page === 'analytics' && window.App.analytics?.render) return __legacyNavigate(page);
-  if(page === 'reports' && window.App.reports?.render) return window.App.reports.render();
-  return __legacyNavigate(page);
 };
 
 // Shared server integration: settings, schedule, notifications, journal control and work plan.
