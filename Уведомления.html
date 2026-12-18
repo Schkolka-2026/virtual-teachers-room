@@ -52,7 +52,7 @@ window.submitTextNotification = async function(){
 window.sendVisit = function(){
   if(!isManager()) return;
   const teachers=teacherLikeUsers();
-  const deputies=state.users.filter(u=>(u.roleKeys||[]).some(r=>["deputy","director"].includes(r)))
+  const deputies=state.users.filter(u=>(u.roleKeys||[]).some(r=>["deputy","director","admin"].includes(r)))
     .sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"ru"));
   const classes=[...new Set((state.schedule?.entries||[]).map(x=>x.className).concat(state.classRoster?.map(x=>x.name)||[]).filter(Boolean))].sort(classSort);
   const subjects=[...new Set((state.schedule?.entries||[]).map(x=>x.subject).filter(Boolean))].sort();

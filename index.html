@@ -12,7 +12,7 @@
  <body>
   <section id="authScreen">
    <div class="auth-brand">
-    <img alt="Логотип Школы Экодолье" class="brand-logo" src="https://disk.yandex.ru/i/sf-X_DtdpxQy8A"/>
+    <img alt="Логотип Школы Экодолье" class="brand-logo" src="./logo.jpg"/>
     <h1>
      Школа
      <br/>
@@ -73,7 +73,7 @@
    </div>
    <aside class="sidebar">
     <div class="side-brand">
-     <img alt="Логотип" src="https://disk.yandex.ru/i/sf-X_DtdpxQy8A"/>
+     <img alt="Логотип" src="./logo.jpg"/>
      <div class="side-brand-text">
       <strong>
        Виртуальная учительская
@@ -101,6 +101,14 @@
       Расписание
      </span>
      <span class="badge new" id="scheduleOrderBadge" style="display:none">
+     </span>
+    </button>
+    <button class="nav-item" data-page="plan">
+     <span class="nav-icon">
+      📋
+     </span>
+     <span>
+      План
      </span>
     </button>
     <button class="nav-item" data-page="transport">
@@ -353,6 +361,8 @@
       const moduleOrder = [
         "style.html",
         "Главная.html",
+        "План.html",
+        "library.html",
         "Администрирование.html",
         "Уведомления.html",
         "Всеобуч_Учебная_работа.html",
@@ -388,25 +398,37 @@
         }
       }
 
+      window.__schoolModulesReady = false;
+      const moduleErrors = [];
       try{
-        for(const path of moduleOrder) await loadHtmlModule(path);
-        const publicLogoUrl = "https://disk.yandex.ru/i/sf-X_DtdpxQy8A";
-        try{
-          const api = "https://cloud-api.yandex.net/v1/disk/public/resources/download?public_key=" + encodeURIComponent(publicLogoUrl);
-          const response = await fetch(api);
-          if(!response.ok) throw new Error("Yandex Disk API returned HTTP " + response.status);
-          const payload = await response.json();
-          if(!payload.href) throw new Error("Yandex Disk did not return a direct image URL");
-          document.querySelectorAll("img").forEach(img=>{
-            if(img.getAttribute("src")===publicLogoUrl) img.src=payload.href;
-          });
-        }catch(logoError){
-          console.warn("Не удалось получить прямую ссылку на логотип с Яндекс Диска:", logoError);
+        for(const path of moduleOrder){
+          try{
+            await loadHtmlModule(path);
+          }catch(error){
+            moduleErrors.push(path + ": " + (error.message || error));
+            console.error("Ошибка загрузки модуля " + path + ":", error);
+          }
         }
+        const requiredRenderers = ["plan","admin","vseobuch","education","upbringing","security","ovz","journal","olymp","gia","attestation","career","psych","reports","mydata","settings","archive","schedule"];
+        const missingRenderers = requiredRenderers.filter(name=>typeof window.App?.pageRenderers?.[name] !== "function");
+        if(typeof window.renderAnalytics !== "function") missingRenderers.push("analytics");
+        if(typeof window.PlanModule?.render !== "function") missingRenderers.push("PlanModule");
+        if(typeof window.LibraryModule?.homeCard !== "function" || typeof window.LibraryModule?.mountHome !== "function") missingRenderers.push("LibraryModule");
+        if(typeof window.navigate !== "function" || !window.__schoolBase?.state){
+          throw new Error("Основной модуль приложения не загрузился. Вход временно недоступен.");
+        }
+        const moduleWarnings = [...moduleErrors, ...(missingRenderers.length ? ["Не зарегистрированы обработчики: " + missingRenderers.join(", ")] : [])];
+        if(moduleWarnings.length){
+          console.warn("Приложение загружено частично. Недоступные модули:", moduleWarnings);
+          const box = document.getElementById("loginError");
+          if(box) box.textContent = "Основные разделы доступны. Некоторые дополнительные разделы не загрузились: " + moduleWarnings.join("; ");
+        }
+        window.__schoolModulesReady = true;
       }catch(error){
+        window.__schoolModulesReady = false;
         console.error("Ошибка загрузки модулей приложения:", error);
         const box = document.getElementById("loginError");
-        if(box) box.textContent = "Не удалось загрузить приложение: " + (error.message || error);
+        if(box) box.textContent = "Приложение загружено не полностью. Вход временно недоступен. " + (error.message || error);
       }
     })();
   </script>

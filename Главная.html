@@ -336,6 +336,7 @@
     if(!r.ok)throw new Error(`${table}: HTTP ${r.status} ${await r.text()}`);
     return await r.json().catch(()=>[]);
   }
+  window.sbMutate=sbMutate;
   async function loadAppSettingsFromSupabase(){
     try{
       const rows=await sbRest("app_settings","select=key,value"); const by={};(rows||[]).forEach(r=>by[String(r.key)]=r.value);
@@ -581,7 +582,7 @@
       b.classList.toggle("active",b.dataset.page===state.currentPage);
       b.classList.toggle("guest-hidden",isGuest()&&!guestAllowedNav.includes(b.dataset.page));
     });
-    const pages={home:renderHome,tasks:renderTasks,attendance:renderAttendance,transport:renderTransport,plan:renderPlan,notifications:renderNotifications,
+    const pages={home:renderHome,tasks:renderTasks,attendance:renderAttendance,transport:renderTransport,plan:renderPlanRoute,notifications:renderNotifications,
       vseobuch:renderPlaceholder,education:renderPlaceholder,journal:renderPlaceholder,upbringing:renderPlaceholder,ovz:renderPlaceholder,olymp:renderPlaceholder,
       gia:renderPlaceholder,attestation:renderPlaceholder,career:renderPlaceholder,psych:renderPlaceholder,security:renderPlaceholder,reports:renderPlaceholder,archive:renderPlaceholder,analytics:()=>window.renderAnalytics(),
       mydata:renderMyData,settings:renderSettings,admin:renderAdmin,schedule:renderSchedule};
@@ -612,25 +613,9 @@ function noticeHtml(n){
     const d=dateInfo();
     const bell=(d.day==="понедельник"?state.schedule.bellSchedules?.monday:state.schedule.bellSchedules?.weekdays)||state.schedule.bells||[];
     const dutyRows=state.dutySchedule.map(x=>`<tr><td>${escapeHtml(x.day)}</td><td>${escapeHtml(x.name1||"—")}</td><td>${escapeHtml(x.phone1||"—")}</td><td>${escapeHtml(x.name2||"—")}</td><td>${escapeHtml(x.phone2||"—")}</td></tr>`).join("");
-    // На главной показываем только опубликованные мероприятия от сегодня
-    // до конца следующих 14 календарных дней. Полный список остаётся в renderPlan().
-    const todayPlanDate=new Date();
-    todayPlanDate.setHours(0,0,0,0);
-    const planDateLimit=new Date(todayPlanDate);
-    planDateLimit.setDate(planDateLimit.getDate()+14);
-    const publishedPlan=(state.plan||[]).filter(x=>{
-      if(isGuest() || x.status!=="Опубликовано" || !x.date)return false;
-      const raw=String(x.date).slice(0,10);
-      const parts=raw.split("-").map(Number);
-      if(parts.length!==3 || parts.some(n=>!Number.isFinite(n)))return false;
-      const eventDate=new Date(parts[0],parts[1]-1,parts[2]);
-      eventDate.setHours(0,0,0,0);
-      return eventDate>=todayPlanDate && eventDate<=planDateLimit;
-    }).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.time).localeCompare(String(b.time)));
     const ownOverdue=(state.journalOverdue||[]).filter(x=>Number(x.employeeId)===Number(state.currentUser?.id)||x.login===state.currentUser?.login);
     const overdueCount=ownOverdue.reduce((sum,x)=>sum+Number(x.count||0),0);
     const journalAlert=`<div class="home-inline-alert ${overdueCount?'has-alert':''}"><div class="home-inline-alert-title">📘 Контроль электронного журнала</div>${overdueCount?`<div class="home-inline-alert-text">⚠ Не заполнено страниц: <b>${overdueCount}</b>.</div><div class="home-inline-alert-dates">${ownOverdue.slice(0,1).map(x=>`${escapeHtml(formatRuDate(new Date(x.date+'T12:00:00')))} — ${Number(x.count)||0} стр.`).join('<br>')}</div>`:`<div class="home-inline-alert-text success">✓ Просроченных страниц не обнаружено.</div>`}<button class="small-btn" onclick="navigate('analytics')">Открыть контроль журнала →</button></div>`;
-    const planCard=`<section class="card home-plan"><div class="home-plan-head"><div><h3>📅 Ближайшее в плане работы</h3><div class="muted">Опубликованные мероприятия школы</div></div><button class="btn" onclick="navigate('plan')">Весь план →</button></div>${publishedPlan.length?publishedPlan.map(x=>`<div class="plan-near-item"><div class="plan-near-date">${escapeHtml(typeof formatPlanDate==='function'?formatPlanDate(x.date):x.date||'')}<br><span>${escapeHtml(x.time||'')}</span></div><div><b>${escapeHtml(x.title||'')}</b><div class="muted">${escapeHtml(x.place||'')}${x.participants?' · '+escapeHtml(x.participants):''}${x.responsible?' · Ответственный: '+escapeHtml(x.responsible):''}</div></div></div>`).join(''):'<div class="empty">Опубликованных мероприятий пока нет.</div>'}</section>`;
     const vacationCard=String(state.vacationsText||"").trim()?`<section class="card vacation-home-card"><h3>🏖️ Сроки каникул</h3><div class="vacation-text">${escapeHtml(state.vacationsText)}</div></section>`:"";
     document.getElementById("content").innerHTML=`<div class="hero"><div><h1>Добро пожаловать, ${escapeHtml(givenNamePatronymic(state.currentUser.name))}!</h1><p>Ваш рабочий кабинет в виртуальной учительской.</p></div><div class="hero-date">${d.day}<span>${d.full}</span></div></div>
       <div class="home-layout">
@@ -639,13 +624,15 @@ function noticeHtml(n){
             <section class="card home-equal-card"><h3>✅ Текущие задачи</h3><div class="muted">На сегодня</div><div style="margin-top:10px">${state.tasks.filter(t=>t.kind!=="schedule").map(taskHtml).join("")}</div>${pendingTasks()?`<div class="muted" style="margin-top:10px;color:var(--red);font-weight:700">❗ Есть обязательная задача, требующая выполнения.</div>`:""}</section>
             <section class="card home-equal-card"><h3>🔔 Уведомления</h3>${state.notifications.slice(0,1).map(noticeHtml).join("")||'<div class="empty">Нет уведомлений.</div>'}${journalAlert}<button class="btn" style="margin-top:10px" onclick="navigate('notifications')">Все уведомления →</button></section>
           </div>
-          ${planCard}
+          <div class="home-second-row">${window.PlanModule?.homeCard?.()||""}${window.LibraryModule?.homeCard?.()||""}</div>
         </div>
         <aside class="home-right">${vacationCard}
           <section class="card"><h3>👮 Дежурство администрации</h3><div class="table-wrap"><table class="data-table duty-table"><tr><th>День</th><th>ФИО 1</th><th>Телефон</th><th>ФИО 2</th><th>Телефон</th></tr>${dutyRows}</table></div></section>
           <section class="card"><h3>🕘 Расписание звонков</h3><div class="table-wrap">${renderBellMatrixTable(false)}</div></section>
         </aside>
       </div>`;
+    window.PlanModule?.mountHome?.();
+    window.LibraryModule?.mountHome?.();
   }
   function renderTasks(){
     shell("Текущие задачи","Питание и электронный журнал открываются на внешних ресурсах; расписание доступно только для просмотра.",
@@ -706,14 +693,10 @@ function noticeHtml(n){
         </div>
       </div>`);
   }
-  function renderPlan(){
-    const moduleRenderer=window.App?.pageRenderers?.plan;
+  function renderPlanRoute(){
+    const moduleRenderer=window.PlanModule?.render||window.App?.pageRenderers?.plan;
     if(typeof moduleRenderer==="function")return moduleRenderer();
-    const canEdit=isManager(), teacherAdd=!isGuest();
-    shell("План работы","Общий план формируют заместители. Учитель может предложить мероприятие для своего класса.",
-      `<div class="card"><div class="toolbar">${teacherAdd?`<button class="btn green" onclick="addPlan()">＋ Добавить мероприятие</button>`:""}${canEdit?`<span class="chip">Режим редактирования заместителя/директора</span>`:""}</div>
-      <div class="table-wrap"><table class="data-table"><tr><th>Дата</th><th>Время</th><th>Мероприятие</th><th>Место</th><th>Участники</th><th>Ответственный</th><th>Статус</th><th>Действия</th></tr>
-      ${state.plan.map(x=>`<tr><td>${x.date}</td><td>${x.time}</td><td>${x.title}</td><td>${x.place}</td><td>${x.participants}</td><td>${x.responsible||"—"}</td><td><span class="chip">${x.status}</span></td><td>${canEdit?`<div class="icon-actions">${x.status==="На согласовании"?`<button class="small-btn" onclick="publishPlan(${x.id})">Опубликовать</button>`:""}<button class="small-btn" onclick="editPlan(${x.id})">Изменить</button><button class="small-btn danger" onclick="deletePlan(${x.id})">Удалить</button></div>`:"—"}</td></tr>`).join("")}</table></div></div>`);
+    shell("План работы","Модуль плана не загружен.",'<div class="card"><div class="empty">Не удалось загрузить модуль плана. Обновите страницу.</div></div>');
   }
   function renderSchedule(){
     const moduleRenderer=window.App?.pageRenderers?.schedule;
@@ -865,10 +848,6 @@ function noticeHtml(n){
   };
   function classSort(a,b){const pa=String(a).match(/(\d+)\s*([А-ЯA-ZЁа-яa-zё]*)/i)||[],pb=String(b).match(/(\d+)\s*([А-ЯA-ZЁа-яa-zё]*)/i)||[];return (+pa[1]||0)-(+pb[1]||0)||String(pa[2]||'').localeCompare(String(pb[2]||''),'ru');}
   window.toggleJournalDates=function(id){document.getElementById(id)?.classList.toggle('hidden');};
-  window.addPlan=function(){const title=prompt("Мероприятие:");if(!title)return;state.plan.push({id:Date.now(),date:prompt("Дата:","15.08")||"",time:prompt("Время:","12:00")||"",title,place:prompt("Место:","Кабинет")||"",participants:prompt("Участники:","Мой класс")||"",responsible:isManager()?state.currentUser.name:"",status:isManager()?"Опубликовано":"На согласовании",author:state.currentUser.login});save();render();};
-  window.publishPlan=function(id){const x=state.plan.find(p=>p.id===id);if(x){x.status="Опубликовано";x.responsible=x.responsible||state.currentUser.name;save();render();}};
-  window.editPlan=function(id){const x=state.plan.find(p=>p.id===id);if(!x)return;x.title=prompt("Мероприятие:",x.title)||x.title;x.date=prompt("Дата:",x.date)||x.date;x.time=prompt("Время:",x.time)||x.time;x.place=prompt("Место:",x.place)||x.place;x.participants=prompt("Участники:",x.participants)||x.participants;save();render();};
-  window.deletePlan=function(id){if(confirm("Удалить мероприятие?")){state.plan=state.plan.filter(x=>x.id!==id);save();render();}};
   window.submitTransportMessage=function(){
     if(!isManager())return;
     const title=document.getElementById("transportTitle")?.value.trim(),text=document.getElementById("transportText")?.value.trim();
@@ -883,7 +862,7 @@ function noticeHtml(n){
     closeNotifyModal();
     const users=(state.users||[]).filter(u=>!u.roleKeys?.includes("guest"));
     const teachers=users.filter(u=>u.roleKeys?.includes("teacher"));
-    const managers=users.filter(u=>u.roleKeys?.some(r=>["director","deputy"].includes(r)));
+    const managers=users.filter(u=>u.roleKeys?.some(r=>["director","deputy","admin"].includes(r)));
     const classes=[...new Set(users.flatMap(u=>u.classes||[]).filter(Boolean))].sort((a,b)=>{const na=parseInt(a)||0,nb=parseInt(b)||0;return na-nb||String(a).localeCompare(String(b),"ru")});
     const modal=document.createElement("div");modal.id="notifyModal";modal.className="notify-modal-backdrop";
     if(kind==="text"){
@@ -1301,7 +1280,7 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
     document.getElementById("loginError").textContent=error?error.message:"Письмо для смены пароля отправлено на почту.";
   }
   function showRecoveryForm(){
-    document.getElementById("authScreen").innerHTML=`<div class="auth-brand"><img class="brand-logo" src="https://disk.yandex.ru/i/sf-X_DtdpxQy8A" alt="Логотип Школы Экодолье"><h1>Школа<br>решений</h1><p>Виртуальная учительская МАОУ «Школа Экодолье»</p><div class="slogan">Меньше рутины. Больше времени для детей.</div></div><div class="auth-panel"><form class="login-card" id="recoveryForm"><h2>Новый пароль</h2><p class="sub">Введите новый пароль для входа в виртуальную учительскую.</p><label for="newPassword">Новый пароль</label><input id="newPassword" type="password" minlength="6" required placeholder="Введите новый пароль"><label for="newPassword2">Повторите пароль</label><input id="newPassword2" type="password" minlength="6" required placeholder="Повторите новый пароль"><button class="primary" type="submit">Сохранить пароль</button><div class="error" id="recoveryError"></div></form></div>`;
+    document.getElementById("authScreen").innerHTML=`<div class="auth-brand"><img class="brand-logo" src="./logo.jpg" alt="Логотип Школы Экодолье"><h1>Школа<br>решений</h1><p>Виртуальная учительская МАОУ «Школа Экодолье»</p><div class="slogan">Меньше рутины. Больше времени для детей.</div></div><div class="auth-panel"><form class="login-card" id="recoveryForm"><h2>Новый пароль</h2><p class="sub">Введите новый пароль для входа в виртуальную учительскую.</p><label for="newPassword">Новый пароль</label><input id="newPassword" type="password" minlength="6" required placeholder="Введите новый пароль"><label for="newPassword2">Повторите пароль</label><input id="newPassword2" type="password" minlength="6" required placeholder="Повторите новый пароль"><button class="primary" type="submit">Сохранить пароль</button><div class="error" id="recoveryError"></div></form></div>`;
     document.getElementById("recoveryForm").addEventListener("submit",async e=>{
       e.preventDefault();
       const a=document.getElementById("newPassword").value,b=document.getElementById("newPassword2").value,err=document.getElementById("recoveryError");
@@ -1316,6 +1295,7 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
   document.getElementById("forgotPasswordBtn")?.addEventListener("click",requestPasswordReset);
   document.getElementById("loginForm").addEventListener("submit",async e=>{
     e.preventDefault();
+    if(window.__schoolModulesReady!==true){const box=document.getElementById("loginError");if(box)box.textContent="Приложение еще загружается или загружено не полностью. Повторите попытку после завершения загрузки.";return;}
     const errorBox=document.getElementById("loginError");
     const submitBtn=e.currentTarget.querySelector('button[type="submit"]');
     const guestMode=document.getElementById("guestMode")?.checked;
@@ -1348,7 +1328,6 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
       if(submitBtn){submitBtn.disabled=false;submitBtn.textContent="Войти";}
     }
   });
-  window.navigate=function(page){closeMobileMenu();if(isGuest()&&!guestPageAllowed(page))return;if(page==="attendance"){state.currentPage="attendance";}else{state.currentPage=page;}save();document.getElementById("profileMenu").classList.add("hidden");render();window.scrollTo({top:0,behavior:"smooth"});};
   const oldTaskBadge=document.getElementById("taskBadge");
   /* startup is executed from core.js after all modules are loaded */
   window.__schoolBase = window.__schoolBase || {};
@@ -1404,7 +1383,7 @@ ${docs.length?`<div class="doc-list">${docs.map(d=>renderDocItem(d,manager)).joi
   window.__schoolBase["renderAttendance"] = renderAttendance;
   window.__schoolBase["attField"] = attField;
   window.__schoolBase["renderTransport"] = renderTransport;
-  window.__schoolBase["renderPlan"] = renderPlan;
+  window.__schoolBase["renderPlan"] = renderPlanRoute;
   window.__schoolBase["renderSchedule"] = renderSchedule;
   window.__schoolBase["renderNotifications"] = renderNotifications;
   window.__schoolBase["renderPlaceholder"] = renderPlaceholder;
@@ -1492,17 +1471,6 @@ window.render = function(){
   return __legacyRender();
 };
 
-// Navigation is wrapped so module renderers are used after their files are loaded.
-const __legacyNavigate = window.navigate;
-window.navigate = function(page){
-  if(state?.currentPage !== page) state.currentPage = page;
-  if(typeof save === 'function') save();
-  document.getElementById('profileMenu')?.classList.add('hidden');
-  if(page === 'analytics' && window.App.analytics?.render) return __legacyNavigate(page);
-  if(page === 'reports' && window.App.reports?.render) return window.App.reports.render();
-  return __legacyNavigate(page);
-};
-
 // Shared server integration: settings, schedule, notifications, journal control and work plan.
 
 async function refreshRuntimeData(){
@@ -1511,7 +1479,7 @@ async function refreshRuntimeData(){
     ['schedule',loadScheduleServer],
     ['notifications',loadNotificationsServer],
     ['visitAnalysis',()=>typeof loadVisitAnalysesServer==='function'?loadVisitAnalysesServer():Promise.resolve()],
-    ['plan',loadWorkPlanServer],
+    ['plan',()=>window.PlanModule?.load?.()||Promise.resolve()],
     ['journal',loadJournalOverdueServer],
     ['attendance',loadAttendanceServer]
   ];
@@ -1535,15 +1503,6 @@ async function loadNotificationsServer(){
   return true;
 }
 
-async function loadWorkPlanServer(){
-  const rows=await sbRest('work_plan','select=*&order=event_date.asc,event_time.asc,id.asc');
-  state.plan=(rows||[]).map(x=>({
-    id:Number(x.id),date:x.event_date,time:x.event_time||'',title:x.event_title||'',place:x.place||'',participants:x.participants||'',
-    responsible:x.responsible_name||'',responsibleEmployeeId:x.responsible_employee_id?Number(x.responsible_employee_id):null,
-    status:x.status,author:x.author_name||'',authorEmployeeId:Number(x.author_employee_id),createdAt:x.created_at,updatedAt:x.updated_at
-  }));
-  return true;
-}
 
 async function loadAttendanceServer(){
   const rows=await sbRest('attendance_records','select=*&order=attendance_date.desc,class_name.asc');
@@ -1706,14 +1665,6 @@ window.markNotificationsRead=async function(){
 
 
 // Persistent work plan.
-function formatPlanDate(v){
-  if(!v)return '';
-  const d=new Date(v+'T12:00:00');
-  return isNaN(d.getTime())?v:d.toLocaleDateString('ru-RU',{day:'2-digit',month:'2-digit',year:'numeric'});
-}
-function canEditPlanItem(x){
-  return isManager() || (Number(x.authorEmployeeId)===Number(state.currentUser?.id) && x.status==='На согласовании');
-}
 // Make "Кто ознакомился" visible to every role that is allowed to inspect orders.
 window.whoRead=async function(id){
   const d=state.documents.find(x=>Number(x.id)===Number(id));
@@ -1747,166 +1698,18 @@ if(!window.__schoolRuntimeTimer){
 }
 
 // Refresh server-backed state whenever the user navigates.
-window.navigate=async function(page){
+window.navigate=function(page){
   closeMobileMenu();
   if(isGuest()&&!guestPageAllowed(page))return;
   state.currentPage=page;save();document.getElementById('profileMenu').classList.add('hidden');
-  try{await refreshRuntimeData();}catch(e){}
   render();window.scrollTo({top:0,behavior:'smooth'});
+  refreshRuntimeData().then(()=>{if(state.currentPage===page)render();}).catch(e=>console.warn('refresh after navigation',e));
 };
 
 
 
 </script>
-<script type="text/plain" data-module>
-/* ---------- Work plan: one modal, server-backed ---------- */
-function ensurePlanModalStyles(){
-  if(document.getElementById("planModalStyles"))return;
-  const s=document.createElement("style");s.id="planModalStyles";s.textContent=`
-    .plan-modal-backdrop{position:fixed;inset:0;background:rgba(6,61,43,.28);display:flex;align-items:center;justify-content:center;padding:20px;z-index:10020}
-    .plan-modal{background:#fff;width:min(820px,100%);max-height:92vh;overflow:auto;border-radius:20px;box-shadow:0 20px 70px rgba(6,61,43,.28);padding:22px}
-    .plan-modal h3{margin:0 0 5px}.plan-modal .muted{margin-bottom:16px}
-    .plan-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.plan-grid .wide{grid-column:1/-1}
-    .plan-grid label{margin:0}.plan-grid input,.plan-grid select,.plan-grid textarea{width:100%}
-    .plan-grid textarea{min-height:90px;resize:vertical}
-    .plan-class-box{display:flex;gap:8px;flex-wrap:wrap;margin-top:7px}
-    .plan-class-box label{display:flex;gap:6px;align-items:center;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:#f7faf8;font-size:12px}
-    .plan-class-box input{width:auto}
-    .plan-modal-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:18px}
-    .plan-help{font-size:11px;color:var(--muted);margin-top:5px}
-    @media(max-width:700px){.plan-grid{grid-template-columns:1fr}.plan-grid .wide{grid-column:auto}}
-  `;document.head.appendChild(s);
-}
-function planManagers(){
-  return (state.users||[]).filter(u=>
-    !u.roleKeys?.includes("guest") &&
-    (u.roleKeys||[]).some(r=>["deputy","director","admin"].includes(r))
-  ).sort((a,b)=>String(a.name||"").localeCompare(String(b.name||""),"ru"));
-}
-function planTeacherClasses(){
-  const u=state.currentUser||{};
-  const arr=[...(u.classes||[]),...(u.attendanceClasses||[])].filter(Boolean);
-  return [...new Set(arr.map(String))].sort(classSort);
-}
-function parsePlanParticipantClass(text,classes){
-  const upper=String(text||"").toUpperCase();
-  return classes.find(c=>upper.includes(String(c).toUpperCase()))||"";
-}
-function closePlanModal(){document.querySelector(".plan-modal-backdrop")?.remove();}
-window.closePlanModal=closePlanModal;
 
-renderPlan=function(){
-  const all=(state.plan||[]).slice().sort((a,b)=>String(a.date).localeCompare(String(b.date))||String(a.time).localeCompare(String(b.time)));
-  const visible=isManager()?all:all.filter(x=>x.status==="Опубликовано"||Number(x.authorEmployeeId)===Number(state.currentUser?.id));
-  const can=isManager();
-  shell("План работы","Заместители и директор формируют общий план. Учителя предлагают мероприятия своих классов.",`
-    <div class="card">
-      <div class="toolbar"><button class="btn green" onclick="addPlan()">＋ Добавить мероприятие</button>${can?'<span class="chip">Публикация и редактирование доступны заместителям и директору</span>':''}</div>
-      <div class="table-wrap"><table class="data-table">
-        <tr><th>Дата</th><th>Время</th><th>Мероприятие</th><th>Место</th><th>Участники</th><th>Ответственный заместитель</th><th>Статус</th><th>Действия</th></tr>
-        ${visible.map(x=>`<tr>
-          <td>${escapeHtml(formatPlanDate(x.date))}</td><td>${escapeHtml(x.time||"")}</td><td>${escapeHtml(x.title||"")}</td><td>${escapeHtml(x.place||"")}</td><td>${escapeHtml(x.participants||"")}</td><td>${escapeHtml(x.responsible||"—")}</td>
-          <td><span class="chip">${escapeHtml(x.status||"")}</span></td>
-          <td>${canEditPlanItem(x)?`<div class="icon-actions">${can&&x.status==="На согласовании"?`<button class="small-btn" onclick="publishPlan(${x.id})">Опубликовать</button>`:""}<button class="small-btn" onclick="editPlan(${x.id})">Изменить</button><button class="small-btn danger" onclick="deletePlan(${x.id})">Удалить</button></div>`:"—"}</td>
-        </tr>`).join("")||'<tr><td colspan="8"><div class="empty">План пока пуст.</div></td></tr>'}
-      </table></div>
-    </div>`);
-};
-
-function openPlanModal(mode="add",id=null){
-  ensurePlanModalStyles();
-  const edit=mode==="edit"||mode==="publish";
-  const x=edit?(state.plan||[]).find(p=>Number(p.id)===Number(id)):null;
-  if(edit && !x)return;
-  if(edit && !canEditPlanItem(x))return;
-  const teachers=!isManager(),classes=teachers?planTeacherClasses():[];
-  const chosenClass=teachers?(parsePlanParticipantClass(x?.participants,classes)||classes[0]||""):"";
-  const managerList=planManagers();
-  const selectedResponsible=Number(x?.responsibleEmployeeId||0);
-  const title=x?.title||"",date=x?.date||new Date().toISOString().slice(0,10),time=x?.time||"12:00",place=x?.place||"",participants=teachers?(x?.participants||"").replace(chosenClass,"").replace(/^\\s*[,;]\\s*/,"").trim():(x?.participants||"");
-  const selectedStatus=x?.status||"На согласовании";
-  const managerOptions=`<option value="">${mode==="publish"?"Выберите ответственного":"Не назначен"}</option>${managerList.map(u=>`<option value="${Number(u.id)}" ${selectedResponsible===Number(u.id)?"selected":""}>${escapeHtml(u.name)}</option>`).join("")}`;
-  const ownClassBox=teachers?`<div class="wide"><label>Класс мероприятия</label><select id="planClass">${classes.length?classes.map(c=>`<option value="${escapeHtml(c)}" ${String(c)===String(chosenClass)?"selected":""}>${escapeHtml(c)}</option>`).join(""):'<option value="">Классное руководство не назначено</option>'}</select><div class="plan-help">Учитель может предложить мероприятие только для класса из своего классного руководства.</div></div>`:"";
-  const responsibleField=`<div><label>Ответственный заместитель</label><select id="planResponsible">${managerOptions}</select><div class="plan-help">${teachers?"Можно оставить пустым — заместитель назначит при публикации.":"Для опубликованного мероприятия поле желательно заполнить."}</div></div>`;
-  const actionLabel=mode==="add"?"Сохранить мероприятие":mode==="publish"?"Сохранить и опубликовать":"Сохранить изменения";
-  const html=`<div class="plan-modal-backdrop" onclick="if(event.target===this)closePlanModal()"><div class="plan-modal">
-    <h3>${edit?"Редактирование мероприятия":"Новое мероприятие"}</h3>
-    <div class="muted">${mode==="publish"?"Заполните недостающие данные и подтвердите публикацию.":"Все поля находятся в одном окне."}</div>
-    <div class="plan-grid">
-      <div><label>Дата</label><input id="planDate" type="date" value="${escapeHtml(date)}"></div>
-      <div><label>Время</label><input id="planTime" type="time" value="${escapeHtml(time)}"></div>
-      <div class="wide"><label>Мероприятие</label><input id="planTitle" value="${escapeHtml(title)}" placeholder="Название мероприятия"></div>
-      <div><label>Место</label><input id="planPlace" value="${escapeHtml(place)}" placeholder="Кабинет, актовый зал, площадка..."></div>
-      ${ownClassBox}
-      <div class="${teachers?'wide':''}"><label>Участники</label><textarea id="planParticipants" placeholder="Классы, педагоги, родители, обучающиеся...">${escapeHtml(participants)}</textarea></div>
-      ${responsibleField}
-    </div>
-    <div class="plan-modal-actions"><button class="btn" onclick="closePlanModal()">Отмена</button><button class="btn green" onclick="savePlanModal('${mode}',${x?Number(x.id):"null"})">${actionLabel}</button></div>
-  </div></div>`;
-  document.body.insertAdjacentHTML("beforeend",html);
-}
-
-window.addPlan=function(){openPlanModal("add");};
-window.editPlan=function(id){openPlanModal("edit",id);};
-
-window.savePlanModal=async function(mode,id){
-  const teacher=!isManager();
-  const title=document.getElementById("planTitle")?.value.trim();
-  const date=document.getElementById("planDate")?.value;
-  const time=document.getElementById("planTime")?.value||"";
-  const place=document.getElementById("planPlace")?.value.trim();
-  const respId=Number(document.getElementById("planResponsible")?.value||0)||null;
-  const respUser=planManagers().find(u=>Number(u.id)===respId);
-  const respName=respUser?.name||"";
-  let participants=document.getElementById("planParticipants")?.value.trim()||"";
-  if(!title||!date||!time||!place)return alert("Заполните дату, время, мероприятие и место.");
-  if(teacher){
-    const cls=document.getElementById("planClass")?.value.trim();
-    if(!cls)return alert("Выберите класс мероприятия.");
-    participants=participants?`${cls}, ${participants}`:cls;
-  }
-  if(!participants)return alert("Заполните участников.");
-  if((mode==="publish"||isManager())&&!respName)return alert("Выберите ответственного заместителя/директора.");
-  const existing=id?(state.plan||[]).find(p=>Number(p.id)===Number(id)):null;
-  const status=mode==="add"?(isManager()?"Опубликовано":"На согласовании"):(mode==="publish"?"Опубликовано":existing?.status||"На согласовании");
-  const payload={event_date:date,event_time:time,event_title:title,place,participants,responsible_employee_id:respId,responsible_name:respName,status,author_employee_id:Number(existing?.authorEmployeeId||state.currentUser.id),author_name:existing?.author||state.currentUser.name,updated_at:new Date().toISOString()};
-  try{
-    let saved;
-    if(existing) saved=await sbMutate("work_plan","PATCH",`id=eq.${encodeURIComponent(existing.id)}`,payload);
-    else saved=await sbMutate("work_plan","POST","",payload);
-    const row=Array.isArray(saved)?saved[0]:saved;
-    if(existing)Object.assign(existing,{date,time,title,place,participants,responsible:respName,responsibleEmployeeId:respId,status,authorEmployeeId:payload.author_employee_id,author:payload.author_name});
-    else{
-      state.plan.push({id:Number(row?.id||Date.now()),date,time,title,place,participants,responsible:respName,responsibleEmployeeId:respId,status,author:payload.author_name,authorEmployeeId:payload.author_employee_id});
-    }
-    save();closePlanModal();render();
-  }catch(e){alert("Не удалось сохранить мероприятие: "+(e.message||e));}
-};
-
-window.publishPlan=function(id){
-  const x=(state.plan||[]).find(p=>Number(p.id)===Number(id));
-  if(!x||!isManager())return;
-  openPlanModal("publish",id);
-};
-
-window.deletePlan=async function(id){
-  const x=(state.plan||[]).find(p=>Number(p.id)===Number(id));
-  if(!x||!canEditPlanItem(x))return;
-  if(!confirm("Удалить мероприятие?"))return;
-  try{
-    await sbMutate("work_plan","DELETE",`id=eq.${encodeURIComponent(id)}`);
-    state.plan=state.plan.filter(p=>Number(p.id)!==Number(id));
-    save();render();
-  }catch(e){alert("Не удалось удалить мероприятие: "+(e.message||e));}
-};
-
-/* ---------- Final acknowledgement guard: uploader + all management roles ---------- */
-window.whoRead=window.whoRead || function(){};
-
-
-
-
-</script>
 <script type="text/plain" data-module>
 
 window.App = window.App || {};
@@ -1924,8 +1727,5 @@ window.App.renderResponsibleBlock = function(page){
   return `<div class="responsible-line"><b>Ответственный за направление:</b><span>${escapeHtml(responsible||"не назначен")}</span>${(isAdmin()||state.currentUser?.roleKeys?.includes("director"))?`<button class="small-btn" onclick="setResponsible('${page}')">Изменить</button>`:""}</div>`;
 };
 
-</script>
-<script type="text/plain" data-module>
-window.App.pageRenderers.plan = window.renderPlan;
 </script>
 </body></html>
